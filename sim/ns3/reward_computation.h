@@ -67,6 +67,8 @@ inline void InitializeRewardState(const Topology& topo)
 {
     uint32_t nNodes = topo.nodes.GetN();
     g_rewardState.resize(nNodes);
+    
+    int hookedCount = 0;
 
     // Connect Drop trace on every queue disc
     for (uint32_t i = 0; i < nNodes; ++i)
@@ -84,10 +86,15 @@ inline void InitializeRewardState(const Topology& topo)
 
             qdisc->TraceConnectWithoutContext("Drop",
                 MakeBoundCallback(&DropCallback, i));
+
+            hookedCount++;  // ← ADD THIS LINE
         }
     }
 
-    // Connect a separate IPv4 arrival trace on every node
+    std::cout << "[RewardInit] Hooked Drop traces on " << hookedCount
+              << " qdiscs out of " << nNodes << " nodes" << std::endl;
+
+
     for (uint32_t i = 0; i < nNodes; ++i)
     {
         Ptr<Ipv4> ipv4 = topo.nodes.Get(i)->GetObject<Ipv4>();
@@ -176,10 +183,15 @@ inline double ComputeReward(const Topology& topo,
     double reward = W_THROUGHPUT * avgThroughput - W_FP_PENALTY * avgFpPenalty;
 
     // Reset all window counters for the next cycle
-    for (uint32_t i = 0; i < nNodes; ++i)
-    {
-        g_rewardState[i] = RouterRewardState();
-    }
+    uint32_t sumLegit = 0, sumAttack = 0;
+    for (uint32_t i = 0; i < nNodes; ++i) {
+      sumLegit  += g_rewardState[i].arrivedLegit;
+      sumAttack += g_rewardState[i].arrivedAttack;
+}
+    std::cout << "[RewardDbg] t=" << Simulator::Now().GetSeconds()
+          << " legit=" << sumLegit << " attack=" << sumAttack
+          << " node10(legit/attack)=" << g_rewardState[10].arrivedLegit
+          << "/" << g_rewardState[10].arrivedAttack << std::endl;
 
     return reward;
 }

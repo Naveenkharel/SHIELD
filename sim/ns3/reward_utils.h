@@ -13,7 +13,8 @@ namespace ns3 {
 inline bool IsAttackPacket(Ptr<const Packet> pkt)
 {
     AttackTag tag;
-    pkt->PeekPacketTag(tag);
+    if (!pkt->PeekPacketTag(tag))
+        return false;  // no tag = legitimate packet
     return tag.IsAttack();
 }
 
