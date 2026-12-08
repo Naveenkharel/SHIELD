@@ -62,7 +62,7 @@ class TCPEnvClient:
     # Low-level send/receive
     # ------------------------------------------------------------------
     def _send(self, message: dict):
-        line = json.dumps(message) + "\n"
+        line = json.dumps(message, separators=(",", ":")) + "\n"
         self._writer.write(line)
         self._writer.flush()
 
