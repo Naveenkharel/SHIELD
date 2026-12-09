@@ -8,19 +8,18 @@ Wires together:
     - QMIXTrainer    (QNetwork + MixingNetwork + ReplayBuffer + train_step)
 
 Handles:
+    - flavor restriction (train on UDP + TCP SYN only, hold out ICMP)
     - epsilon-greedy exploration with decay over episodes
     - per-episode logging (console + CSV file)
     - periodic checkpointing of trained weights
     - graceful shutdown on connection errors / Ctrl+C
 
 Usage:
-    python train.py --host <keshav_ip_or_localhost> --port 9999 --episodes 500
+    python train.py --host localhost --port 9999 --episodes 500 --flavors 0 1
 
 NOTE on imports: matches the flat-import style used in qmix_trainer.py
 (i.e. this script is meant to be run FROM INSIDE the agents/ folder, not
-as a package from the project root). If you later restructure to run
-from the project root, change these three imports to `from agents.X
-import Y` and add an agents/__init__.py.
+as a package from the project root).
 """
 
 import argparse
@@ -58,6 +57,9 @@ def run_training(args):
                         n_agents=args.n_agents, obs_dim=args.obs_dim)
     print("Connected.")
 
+    print(f"Training with attack flavors: {args.flavors}  "
+          f"(0=UDP, 1=TCP SYN, 2=ICMP)")
+
     trainer = QMIXTrainer(
         n_agents=args.n_agents,
         obs_dim=args.obs_dim,
@@ -81,7 +83,9 @@ def run_training(args):
             epsilon = compute_epsilon(episode, args.episodes,
                                        args.eps_start, args.eps_end, args.eps_decay_fraction)
 
-            obs = env.reset()
+            # ---- flavor-restricted reset ----
+            obs = env.reset(flavors=args.flavors)
+
             done = False
             total_reward = 0.0
             losses = []
@@ -104,7 +108,6 @@ def run_training(args):
                 total_reward += reward
                 step_count += 1
 
-                # Safety cap in case an episode never sets done=True.
                 if step_count >= args.max_steps_per_episode:
                     break
 
@@ -122,7 +125,6 @@ def run_training(args):
             if episode % args.checkpoint_every == 0:
                 save_checkpoint(trainer, args.checkpoint_dir, f"checkpoint_ep{episode}.pt")
 
-        # Always save a final checkpoint at the end of training.
         save_checkpoint(trainer, args.checkpoint_dir, "checkpoint_final.pt")
 
     except KeyboardInterrupt:
@@ -141,12 +143,6 @@ def run_training(args):
 
 
 def save_checkpoint(trainer: QMIXTrainer, checkpoint_dir: str, filename: str):
-    """
-    Save the online QNetwork and MixingNetwork weights (the target
-    networks are just periodic copies of these, so they don't need to be
-    saved separately). This is what gets deployed at inference time --
-    corresponds to "D2 Trained Policies" in the class diagram.
-    """
     path = os.path.join(checkpoint_dir, filename)
     torch.save({
         "q_network_state_dict": trainer.q_network.state_dict(),
@@ -159,7 +155,8 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Train SHIELD's QMIX agents against the ns-3 bridge.")
 
     # Connection
-    parser.add_argument("--host", type=str, required=True, help="ns-3 server host (IP or 'localhost' if tunneled)")
+    parser.add_argument("--host", type=str, required=True,
+                        help="ns-3 server host (IP or 'localhost' if tunneled)")
     parser.add_argument("--port", type=int, default=9999)
 
     # Environment / agent dimensions
@@ -167,10 +164,16 @@ def parse_args():
     parser.add_argument("--obs_dim", type=int, default=12)
     parser.add_argument("--n_actions", type=int, default=5)
 
+    # Attack flavor restriction (train/test split)
+    parser.add_argument("--flavors", type=int, nargs="+", default=[0, 1],
+                        help="Attack flavors allowed during training. "
+                             "0=UDP, 1=TCP SYN, 2=ICMP. "
+                             "Default [0, 1] = train on UDP+TCP SYN, hold out ICMP.")
+
     # Training hyperparameters
     parser.add_argument("--episodes", type=int, default=500)
     parser.add_argument("--max_steps_per_episode", type=int, default=500,
-                         help="Safety cap in case the server never returns done=True.")
+                        help="Safety cap in case the server never returns done=True.")
     parser.add_argument("--batch_size", type=int, default=32)
     parser.add_argument("--gamma", type=float, default=0.99)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -181,7 +184,7 @@ def parse_args():
     parser.add_argument("--eps_start", type=float, default=1.0)
     parser.add_argument("--eps_end", type=float, default=0.05)
     parser.add_argument("--eps_decay_fraction", type=float, default=0.7,
-                         help="Fraction of total episodes over which epsilon decays.")
+                        help="Fraction of total episodes over which epsilon decays.")
 
     # Checkpointing / device
     parser.add_argument("--checkpoint_dir", type=str, default="checkpoints")

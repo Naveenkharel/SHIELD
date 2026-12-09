@@ -81,21 +81,28 @@ class TCPEnvClient:
     # ------------------------------------------------------------------
     # Gym-style interface
     # ------------------------------------------------------------------
-    def reset(self) -> np.ndarray:
-        """
-        Start a new episode.
+    def reset(self, flavors=None) -> np.ndarray:
+     """
+      Start a new episode.
 
-        Returns:
-            obs: np.ndarray, shape (n_agents, obs_dim)
-        """
-        self._send({"cmd": "reset"})
-        response = self._receive()
+     Args:
+        flavors: optional list of attack types to allow this episode.
+                 0=UDP, 1=TCP SYN, 2=ICMP. None = server default {0,1,2}.
 
-        obs = np.asarray(response["obs"], dtype=np.float32)
-        self._validate_obs_shape(obs)
+     Returns:
+         obs: np.ndarray, shape (n_agents, obs_dim)
+     """
+     msg = {"cmd": "reset"}
+     if flavors is not None:
+        msg["flavors"] = flavors
+     self._send(msg)
+     response = self._receive()
 
-        self._has_been_reset = True
-        return obs
+     obs = np.asarray(response["obs"], dtype=np.float32)
+     self._validate_obs_shape(obs)
+
+     self._has_been_reset = True
+     return obs
 
     def step(self, actions):
         """
