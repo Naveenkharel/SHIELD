@@ -25,7 +25,7 @@ public:
     }
 
     TypeId GetInstanceTypeId() const override { return GetTypeId(); }
-    uint32_t GetSerializedSize() const override { return sizeof(bool) + sizeof(uint8_t); }
+    uint32_t GetSerializedSize() const override { return 2; }
 
     void Serialize(TagBuffer buf) const override {
         buf.WriteU8(static_cast<uint8_t>(m_isAttack));
@@ -37,9 +37,7 @@ public:
         m_type = buf.ReadU8();
     }
 
-    void Print(std::ostream &os) const override {
-        os << "isAttack=" << m_isAttack << ", type=" << static_cast<int>(m_type);
-    }
+    void Print(std::ostream &os) const override {}
 
     void SetAttack(bool isAttack, AttackType type = AttackType::NONE) {
         m_isAttack = isAttack;

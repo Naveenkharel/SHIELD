@@ -59,7 +59,7 @@ private:
         Ptr<Packet> pkt = Create<Packet>(m_packetSize);
         AttackTag tag;
         tag.SetAttack(true, AttackType::UDP_FLOOD);
-        pkt->AddPacketTag(tag);
+        pkt->AddByteTag(tag);
         m_socket->Send(pkt);
         m_sendEvent = Simulator::Schedule(m_interval, &UdpFloodApp::SendPacket, this);
     }

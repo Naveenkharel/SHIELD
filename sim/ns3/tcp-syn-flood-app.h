@@ -6,7 +6,7 @@
 #include "ns3/packet.h"
 #include "ns3/tcp-header.h"
 #include "attack-tag.h"
-
+#include "ns3/uinteger.h"
 namespace ns3 {
 
 class TcpSynFloodApp : public Application
@@ -38,12 +38,14 @@ public:
     }
 
 private:
-    void StartApplication() override
-    {
-        m_socket = Socket::CreateSocket(GetNode(), TcpSocketFactory::GetTypeId());
-        m_socket->Connect(m_remote);
-        SendSyn();
-    }
+    void StartApplication() override     {
+   
+    m_socket = Socket::CreateSocket(GetNode(),
+                   TypeId::LookupByName("ns3::Ipv4RawSocketFactory"));
+    m_socket->SetAttribute("Protocol", UintegerValue(6));   // 6 = TCP
+    m_socket->Connect(m_remote);
+    SendSyn();
+     }
 
     void StopApplication() override
     {
@@ -62,7 +64,7 @@ private:
 
         AttackTag tag;
         tag.SetAttack(true, AttackType::TCP_SYN_FLOOD);
-        pkt->AddPacketTag(tag);
+        pkt->AddByteTag(tag);
 
         m_socket->Send(pkt);
         m_sendEvent = Simulator::Schedule(m_interval, &TcpSynFloodApp::SendSyn, this);

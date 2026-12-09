@@ -68,7 +68,7 @@ private:
 
         AttackTag tag;
         tag.SetAttack(true, AttackType::ICMP_FLOOD);
-        pkt->AddPacketTag(tag);
+        pkt->AddByteTag(tag);
 
         m_socket->Send(pkt);
         m_sendEvent = Simulator::Schedule(m_interval, &IcmpFloodApp::SendEcho, this);

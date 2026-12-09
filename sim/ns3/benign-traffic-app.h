@@ -59,7 +59,7 @@ private:
         Ptr<Packet> pkt = Create<Packet>(size);
         AttackTag tag;
         tag.SetAttack(false);
-        pkt->AddPacketTag(tag);
+       pkt->AddByteTag(tag);
         m_socket->Send(pkt);
 
         Time delay = Seconds(m_arrivalRng->GetValue());

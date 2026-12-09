@@ -39,21 +39,43 @@ static std::string GetJsonStringValue(const std::string& json, const std::string
 static std::array<int, 14> ParseStepActions(const std::string& json)
 {
     std::array<int, 14> actions{};
-    std::string search = "\"actions\":[";
+
+    // Find "actions" key, then the '[' after it (allow spaces/newlines in between)
+    std::string search = "\"actions\"";
     size_t pos = json.find(search);
     if (pos == std::string::npos) return actions;
     pos += search.length();
 
+    // Skip whitespace and the ':'
+    while (pos < json.length() &&
+           (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == ':'))
+        ++pos;
+
+    // Now pos must point at '['
+    if (pos >= json.length() || json[pos] != '[') return actions;
+    ++pos;
+
     for (uint32_t i = 0; i < 14; ++i)
     {
-        while (pos < json.length() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
+        // Skip whitespace and commas
+        while (pos < json.length() &&
+               (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == ','))
+            ++pos;
+
+        if (pos >= json.length() || json[pos] == ']') break;
+
         size_t end = json.find_first_of(",]", pos);
         if (end == std::string::npos) break;
+
         std::string num = json.substr(pos, end - pos);
+        // trim trailing whitespace
+        while (!num.empty() && (num.back() == ' ' || num.back() == '\t'))
+            num.pop_back();
+
         if (!num.empty())
             actions[i] = std::stoi(num);
-        pos = end + 1;
-        if (json[end] == ']') break;
+
+        pos = end;
     }
     return actions;
 }

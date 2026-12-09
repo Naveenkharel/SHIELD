@@ -25,11 +25,10 @@ enum class Action {
 
 struct RouterRewardState
 {
-    // Counters for the CURRENT 100 ms window
-    uint32_t arrivedLegit  = 0;   // pre‑enforcement legitimate arrivals
-    uint32_t arrivedAttack = 0;   // pre‑enforcement attack arrivals
-    uint32_t legitDropped  = 0;   // legitimate drops (enforcement or overflow)
-    uint32_t attackDropped = 0;   // attack drops (enforcement or overflow)
+    uint32_t arrivedLegit  = 0;
+    uint32_t arrivedAttack = 0;
+    uint32_t legitDropped  = 0;
+    uint32_t attackDropped = 0;
 };
 
 static std::vector<RouterRewardState> g_rewardState;
@@ -46,18 +45,18 @@ static void DropCallback(uint32_t nodeId, Ptr<const QueueDiscItem> item)
 }
 
 // ===================================================================
-// IPv4 arrival callback – reads AttackTag for pre‑enforcement counts.
-// This is the ONLY place besides reward_utils that reads the tag.
+// IPv4 arrival callback – binds the topology index directly
+// (avoids node->GetId() mismatch with attacker host node IDs)
 // ===================================================================
-static void Ipv4ArrivalCallback(Ptr<const Packet> packet, Ptr<Ipv4> ipv4, uint32_t interface)
+static void Ipv4ArrivalCallback(uint32_t topologyIndex,
+                                Ptr<const Packet> packet,
+                                Ptr<Ipv4> ipv4,
+                                uint32_t interface)
 {
-    Ptr<Node> node = ipv4->GetObject<Node>();
-    uint32_t nodeId = node->GetId();
-
     if (IsAttackPacket(packet))
-        g_rewardState[nodeId].arrivedAttack++;
+        g_rewardState[topologyIndex].arrivedAttack++;
     else
-        g_rewardState[nodeId].arrivedLegit++;
+        g_rewardState[topologyIndex].arrivedLegit++;
 }
 
 // ===================================================================
@@ -66,11 +65,10 @@ static void Ipv4ArrivalCallback(Ptr<const Packet> packet, Ptr<Ipv4> ipv4, uint32
 inline void InitializeRewardState(const Topology& topo)
 {
     uint32_t nNodes = topo.nodes.GetN();
-    g_rewardState.resize(nNodes);
-    
+    g_rewardState.assign(nNodes, RouterRewardState{});
+
     int hookedCount = 0;
 
-    // Connect Drop trace on every queue disc
     for (uint32_t i = 0; i < nNodes; ++i)
     {
         Ptr<Node> node = topo.nodes.Get(i);
@@ -86,30 +84,29 @@ inline void InitializeRewardState(const Topology& topo)
 
             qdisc->TraceConnectWithoutContext("Drop",
                 MakeBoundCallback(&DropCallback, i));
-
-            hookedCount++;  // ← ADD THIS LINE
+            hookedCount++;
         }
     }
 
     std::cout << "[RewardInit] Hooked Drop traces on " << hookedCount
               << " qdiscs out of " << nNodes << " nodes" << std::endl;
 
-
     for (uint32_t i = 0; i < nNodes; ++i)
     {
         Ptr<Ipv4> ipv4 = topo.nodes.Get(i)->GetObject<Ipv4>();
-        ipv4->TraceConnectWithoutContext("Rx", MakeCallback(&Ipv4ArrivalCallback));
+        ipv4->TraceConnectWithoutContext("Rx",
+            MakeBoundCallback(&Ipv4ArrivalCallback, i));
     }
 }
 
 // ===================================================================
-// Reward weights (tune as needed)
+// Reward weights
 // ===================================================================
 constexpr double W_THROUGHPUT = 1.0;
 constexpr double W_FP_PENALTY = 3.0;
 
 // ===================================================================
-// ComputeReward – returns a scalar team reward for the current window
+// ComputeReward
 // ===================================================================
 inline double ComputeReward(const Topology& topo,
                             const std::vector<Action>& actions)
@@ -126,13 +123,6 @@ inline double ComputeReward(const Topology& topo,
     {
         const RouterRewardState& s = g_rewardState[i];
 
-        // -----------------------------------------------------------------
-        // Component A: legitimate throughput ratio
-        // arrivedLegit = total legitimate packets that arrived this window
-        // droppedLegit = legitimate packets that were dropped
-        // If no legitimate traffic arrived at this router, skip it entirely
-        // (no information about throughput quality).
-        // -----------------------------------------------------------------
         uint32_t arrivedLegit = s.arrivedLegit;
         if (arrivedLegit > 0)
         {
@@ -145,12 +135,6 @@ inline double ComputeReward(const Topology& topo,
             loadedRouters++;
         }
 
-        // -----------------------------------------------------------------
-        // Component B: false‑positive penalty
-        // Only for routers that took an aggressive action this cycle.
-        // Penalty = legitimate fraction of arriving traffic (pre‑enforcement).
-        // If nothing arrived, penalty = 0.0 (no traffic to be false‑positive about).
-        // -----------------------------------------------------------------
         if (actions[i] != Action::NONE)
         {
             uint32_t totalArrived = s.arrivedLegit + s.arrivedAttack;
@@ -161,37 +145,40 @@ inline double ComputeReward(const Topology& topo,
             }
             else
             {
-                fpPenaltyTotal += 1.0;   // aggressive + zero arriving traffic = fully unjustified
+                fpPenaltyTotal += 1.0;
             }
             aggressiveRouters++;
         }
     }
 
-    // Average Component A over routers that saw legitimate traffic.
-    // If none did, default to 1.0 (neutral – nothing was lost because
-    // there was nothing to lose).
     double avgThroughput = (loadedRouters > 0)
                                ? (throughputReward / loadedRouters)
                                : 1.0;
 
-    // Average Component B over routers that took an aggressive action.
-    // If none did, penalty is 0.0.
     double avgFpPenalty = (aggressiveRouters > 0)
                               ? (fpPenaltyTotal / aggressiveRouters)
                               : 0.0;
 
     double reward = W_THROUGHPUT * avgThroughput - W_FP_PENALTY * avgFpPenalty;
 
-    // Reset all window counters for the next cycle
+    // Debug print before resetting counters
     uint32_t sumLegit = 0, sumAttack = 0;
     for (uint32_t i = 0; i < nNodes; ++i) {
-      sumLegit  += g_rewardState[i].arrivedLegit;
-      sumAttack += g_rewardState[i].arrivedAttack;
-}
+        sumLegit  += g_rewardState[i].arrivedLegit;
+        sumAttack += g_rewardState[i].arrivedAttack;
+    }
     std::cout << "[RewardDbg] t=" << Simulator::Now().GetSeconds()
-          << " legit=" << sumLegit << " attack=" << sumAttack
-          << " node10(legit/attack)=" << g_rewardState[10].arrivedLegit
-          << "/" << g_rewardState[10].arrivedAttack << std::endl;
+              << " legit=" << sumLegit << " attack=" << sumAttack
+              << " node10(legit/attack)=" << g_rewardState[10].arrivedLegit
+              << "/" << g_rewardState[10].arrivedAttack << std::endl;
+
+    // Reset ALL counters for the next window (this was missing before!)
+    for (uint32_t i = 0; i < nNodes; ++i) {
+        g_rewardState[i].arrivedLegit  = 0;
+        g_rewardState[i].arrivedAttack = 0;
+        g_rewardState[i].legitDropped  = 0;
+        g_rewardState[i].attackDropped = 0;
+    }
 
     return reward;
 }

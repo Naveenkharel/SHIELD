@@ -6,18 +6,21 @@
 
 namespace ns3 {
 
-/**
- * ONLY include this header from reward-computation code.
- * NEVER include it in telemetry/observation code.
- */
 inline bool IsAttackPacket(Ptr<const Packet> pkt)
 {
-    AttackTag tag;
-    if (!pkt->PeekPacketTag(tag))
-        return false;  // no tag = legitimate packet
-    return tag.IsAttack();
+    ByteTagIterator it = pkt->GetByteTagIterator();
+    while (it.HasNext())
+    {
+        ByteTagIterator::Item item = it.Next();
+        if (item.GetTypeId() == AttackTag::GetTypeId())
+        {
+            AttackTag tag;
+            item.GetTag(tag);
+            return tag.IsAttack();
+        }
+    }
+    return false;
 }
 
 } // namespace ns3
-
 #endif
