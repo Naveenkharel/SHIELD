@@ -6,8 +6,8 @@
 #include "ns3/internet-module.h"
 #include "ns3/traffic-control-module.h"
 #include "ns3/queue-disc.h"
-#include "reward_utils.h"          // IsAttackPacket()
-#include "nsfnet-topology.h"       // Topology, NodeNeighborMap
+#include "reward_utils.h"
+#include "nsfnet-topology.h"
 
 #include <vector>
 #include <cstdint>
@@ -34,10 +34,11 @@ struct RouterRewardState
 static std::vector<RouterRewardState> g_rewardState;
 
 // ===================================================================
-// Drop callback – fires when a packet is dropped by the queue disc
+// Drop callback — fires when a packet is dropped by the queue disc
 // ===================================================================
 static void DropCallback(uint32_t nodeId, Ptr<const QueueDiscItem> item)
 {
+    if (nodeId >= g_rewardState.size()) return;
     if (IsAttackPacket(item->GetPacket()))
         g_rewardState[nodeId].attackDropped++;
     else
@@ -45,22 +46,8 @@ static void DropCallback(uint32_t nodeId, Ptr<const QueueDiscItem> item)
 }
 
 // ===================================================================
-// IPv4 arrival callback – binds the topology index directly
-// (avoids node->GetId() mismatch with attacker host node IDs)
-// ===================================================================
-static void Ipv4ArrivalCallback(uint32_t topologyIndex,
-                                Ptr<const Packet> packet,
-                                Ptr<Ipv4> ipv4,
-                                uint32_t interface)
-{
-    if (IsAttackPacket(packet))
-        g_rewardState[topologyIndex].arrivedAttack++;
-    else
-        g_rewardState[topologyIndex].arrivedLegit++;
-}
-
-// ===================================================================
-// Initialization – MUST be called AFTER InitializeTelemetry()
+// Initialization — MUST be called AFTER InitializeTelemetry()
+// (which installs the ActionEnforcingQueueDisc)
 // ===================================================================
 inline void InitializeRewardState(const Topology& topo)
 {
@@ -68,7 +55,6 @@ inline void InitializeRewardState(const Topology& topo)
     g_rewardState.assign(nNodes, RouterRewardState{});
 
     int hookedCount = 0;
-
     for (uint32_t i = 0; i < nNodes; ++i)
     {
         Ptr<Node> node = topo.nodes.Get(i);
@@ -90,13 +76,6 @@ inline void InitializeRewardState(const Topology& topo)
 
     std::cout << "[RewardInit] Hooked Drop traces on " << hookedCount
               << " qdiscs out of " << nNodes << " nodes" << std::endl;
-
-    for (uint32_t i = 0; i < nNodes; ++i)
-    {
-        Ptr<Ipv4> ipv4 = topo.nodes.Get(i)->GetObject<Ipv4>();
-        ipv4->TraceConnectWithoutContext("Rx",
-            MakeBoundCallback(&Ipv4ArrivalCallback, i));
-    }
 }
 
 // ===================================================================
@@ -161,18 +140,21 @@ inline double ComputeReward(const Topology& topo,
 
     double reward = W_THROUGHPUT * avgThroughput - W_FP_PENALTY * avgFpPenalty;
 
-    // Debug print before resetting counters
-    uint32_t sumLegit = 0, sumAttack = 0;
+    // Debug + per-window reset
+    uint32_t sumLegit = 0, sumAttack = 0, sumLegitDrop = 0, sumAttackDrop = 0;
     for (uint32_t i = 0; i < nNodes; ++i) {
-        sumLegit  += g_rewardState[i].arrivedLegit;
-        sumAttack += g_rewardState[i].arrivedAttack;
+        sumLegit      += g_rewardState[i].arrivedLegit;
+        sumAttack     += g_rewardState[i].arrivedAttack;
+        sumLegitDrop  += g_rewardState[i].legitDropped;
+        sumAttackDrop += g_rewardState[i].attackDropped;
     }
     std::cout << "[RewardDbg] t=" << Simulator::Now().GetSeconds()
               << " legit=" << sumLegit << " attack=" << sumAttack
-              << " node10(legit/attack)=" << g_rewardState[10].arrivedLegit
-              << "/" << g_rewardState[10].arrivedAttack << std::endl;
+              << " legitDrop=" << sumLegitDrop << " attackDrop=" << sumAttackDrop
+              << " node10(l/a)=" << g_rewardState[10].arrivedLegit
+              << "/" << g_rewardState[10].arrivedAttack
+              << " reward=" << reward << std::endl;
 
-    // Reset ALL counters for the next window (this was missing before!)
     for (uint32_t i = 0; i < nNodes; ++i) {
         g_rewardState[i].arrivedLegit  = 0;
         g_rewardState[i].arrivedAttack = 0;
