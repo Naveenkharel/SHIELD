@@ -50,36 +50,32 @@ inline ActionEnforcingQueueDisc::ActionEnforcingQueueDisc()
     m_rng->SetAttribute("Min", DoubleValue(0.0));
     m_rng->SetAttribute("Max", DoubleValue(1.0));
 }
-
 inline bool ActionEnforcingQueueDisc::DoEnqueue(Ptr<QueueDiscItem> item)
 {
-    // ----------------------------------------------------------------
-    // 1. Count the arrival BEFORE any enforcement decision.
-    //    This is the "pre-enforcement" count the reward function uses.
-    //    It is independent of whether we drop the packet below.
-    // ----------------------------------------------------------------
+    // 1. Pre-enforcement arrival count.
     bool isAttack = IsAttackPacket(item->GetPacket());
     if (m_nodeId < g_rewardState.size())
     {
-        if (isAttack)
-            g_rewardState[m_nodeId].arrivedAttack++;
-        else
-            g_rewardState[m_nodeId].arrivedLegit++;
+        if (isAttack) g_rewardState[m_nodeId].arrivedAttack++;
+        else          g_rewardState[m_nodeId].arrivedLegit++;
     }
 
-    // ----------------------------------------------------------------
-    // 2. Enforcement decision (unchanged logic).
-    // ----------------------------------------------------------------
     int action = g_enforcementState[m_nodeId];
+
     double keepProbability = 1.0;
     switch (action)
     {
     case 0: keepProbability = 1.0;  break;   // Allow
-    case 1: keepProbability = 0.5;  break;   // Rate-limit 50%
-    case 2: keepProbability = 0.1;  break;   // Throttle 10%
-    case 3: keepProbability = 0.0;  break;   // Drop flow
-    case 4: keepProbability = 0.1;  break;   // Reroute (TODO)
-    default: break;
+    case 1: keepProbability = 0.5;  break;   // Rate-limit
+    case 2: keepProbability = 0.1;  break;   // Throttle
+    case 3: keepProbability = 0.0;  break;   // Drop
+    // Reroute (PLACEHOLDER): a lighter partial-throttle, distinct from
+    // Throttle's 10%, until real alternate-path forwarding is implemented.
+    // Kept high (70%) so the agent can learn that Reroute preserves more
+    // legitimate traffic than Throttle/Drop, even though no egress path
+    // actually changes. See Limitations in the report.
+    case 4: keepProbability = 0.7;  break;
+    default: keepProbability = 1.0; break;
     }
 
     if (m_rng->GetValue() < keepProbability)
@@ -89,9 +85,9 @@ inline bool ActionEnforcingQueueDisc::DoEnqueue(Ptr<QueueDiscItem> item)
             m_queue.push_back(item);
             return true;
         }
-        return false;   // queue full — Drop trace fires
+        return false;
     }
-    return false;       // intentional enforcement drop — Drop trace fires
+    return false;
 }
 
 inline Ptr<QueueDiscItem> ActionEnforcingQueueDisc::DoDequeue()
