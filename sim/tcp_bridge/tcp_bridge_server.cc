@@ -80,6 +80,34 @@ static std::array<int, 14> ParseStepActions(const std::string& json)
     return actions;
 }
 
+
+static std::vector<int> ParseFlavors(const std::string& json)
+{
+    std::vector<int> flavors;
+    std::string search = "\"flavors\"";
+    size_t pos = json.find(search);
+    if (pos == std::string::npos) return flavors;   // empty = "use default"
+    pos += search.length();
+    while (pos < json.length() &&
+           (json[pos]==' '||json[pos]=='\t'||json[pos]=='\n'||json[pos]==':')) ++pos;
+    if (pos >= json.length() || json[pos] != '[') return flavors;
+    ++pos;
+
+    while (pos < json.length())
+    {
+        while (pos < json.length() &&
+               (json[pos]==' '||json[pos]=='\t'||json[pos]=='\n'||json[pos]==',')) ++pos;
+        if (pos >= json.length() || json[pos] == ']') break;
+        size_t end = json.find_first_of(",]", pos);
+        if (end == std::string::npos) break;
+        std::string num = json.substr(pos, end - pos);
+        while (!num.empty() && (num.back()==' '||num.back()=='\t')) num.pop_back();
+        if (!num.empty()) flavors.push_back(std::stoi(num));
+        pos = end;
+    }
+    return flavors;
+}
+
 static std::string SerializeObs(const std::vector<std::vector<double>>& obs)
 {
     std::ostringstream oss;
@@ -164,6 +192,10 @@ static bool ServeClient(int client_fd)
 
         if (cmd == "reset")
         {
+             auto flavors = ParseFlavors(line);
+            if (!flavors.empty())
+                controller.SetAllowedFlavors(flavors);
+
             auto obs = controller.Reset();
             hasBeenReset = true;
             std::string response = "{\"obs\":" + SerializeObs(obs) + "}\n";

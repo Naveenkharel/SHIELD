@@ -26,6 +26,14 @@ public:
         RngSeedManager::SetRun(1);
     }
 
+    // ---- Flavor restriction (train/test split) ----
+    // flavors: 0=UDP, 1=TCP SYN, 2=ICMP. Empty vector = no-op.
+    // Must be called BEFORE Reset() to take effect for the next episode.
+    void SetAllowedFlavors(const std::vector<int>& flavors)
+    {
+        if (!flavors.empty()) m_allowedFlavors = flavors;
+    }
+
     std::vector<std::vector<double>> Reset()
     {
         Simulator::Destroy();
@@ -53,17 +61,20 @@ public:
         targetRng->SetAttribute("Max", DoubleValue(m_topo.nodes.GetN() - 1));
         uint32_t targetRouter = static_cast<uint32_t>(targetRng->GetValue());
 
-        // Attack type: 0=UDP, 1=TCP SYN, 2=ICMP
+        // Attack type: restricted to m_allowedFlavors.
+        // 0=UDP, 1=TCP SYN, 2=ICMP
         Ptr<UniformRandomVariable> typeRng = CreateObject<UniformRandomVariable>();
         typeRng->SetAttribute("Min", DoubleValue(0));
-        typeRng->SetAttribute("Max", DoubleValue(2));
-        int typeVal = static_cast<int>(typeRng->GetValue());
+        typeRng->SetAttribute("Max", DoubleValue(m_allowedFlavors.size() - 1));
+        int typeIdx = static_cast<int>(typeRng->GetValue());
+        int typeVal = m_allowedFlavors[typeIdx];
+
         AttackFlavor flavor;
         switch (typeVal) {
             case 0: flavor = AttackFlavor::UDP_FLOOD;       break;
             case 1: flavor = AttackFlavor::TCP_SYN_FLOOD;   break;
             case 2: flavor = AttackFlavor::ICMP_FLOOD;      break;
-            default: flavor = AttackFlavor::TCP_SYN_FLOOD;   break;
+            default: flavor = AttackFlavor::TCP_SYN_FLOOD;  break;
         }
 
         // Intensity: uniform 10‑100% (0.1‑1.0)
@@ -79,13 +90,11 @@ public:
         double startTime = startRng->GetValue();
 
         // --- Guarantee a recovery window after the attack ---
-        constexpr double EPISODE_SIM_SECONDS      = 20.0;   // 200 steps * 100 ms
-        constexpr double RECOVERY_BUFFER_SECONDS  = 3.0;    // minimum time after attack ends
-        constexpr double MIN_DURATION_SECONDS     = 5.0;    // shortest attack worth simulating
+        constexpr double EPISODE_SIM_SECONDS      = 20.0;
+        constexpr double RECOVERY_BUFFER_SECONDS  = 3.0;
+        constexpr double MIN_DURATION_SECONDS     = 5.0;
 
         double maxDuration = EPISODE_SIM_SECONDS - RECOVERY_BUFFER_SECONDS - startTime;
-        // Since startTime is in [3,7], maxDuration ∈ [10,14].
-        // MIN_DURATION_SECONDS is always ≤ maxDuration, so no clamping needed.
 
         Ptr<UniformRandomVariable> durRng = CreateObject<UniformRandomVariable>();
         durRng->SetAttribute("Min", DoubleValue(MIN_DURATION_SECONDS));
@@ -93,7 +102,6 @@ public:
         double duration = durRng->GetValue();
 
         double recoveryWindow = EPISODE_SIM_SECONDS - startTime - duration;
-        // recoveryWindow is guaranteed ≥ RECOVERY_BUFFER_SECONDS.
 
         std::cout << "[Scenario] entry=" << entryRouter
                   << " target=" << targetRouter
@@ -159,6 +167,7 @@ private:
     Topology m_topo;
     uint32_t m_stepCount;
     EventId m_stopEvent;
+    std::vector<int> m_allowedFlavors = {0, 1, 2};   // <-- ADDED
 };
 
 } // namespace ns3

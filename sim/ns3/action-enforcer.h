@@ -3,8 +3,8 @@
 
 #include "ns3/traffic-control-module.h"
 #include "enforcement_state.h"
-#include "reward_utils.h"          // IsAttackPacket()
-#include "reward_computation.h"    // g_rewardState, RouterRewardState
+#include "reward_utils.h"
+#include "reward_computation.h"
 
 namespace ns3 {
 
@@ -33,7 +33,7 @@ inline TypeId ActionEnforcingQueueDisc::GetTypeId()
         .SetGroupName("TrafficControl")
         .AddConstructor<ActionEnforcingQueueDisc>()
         .AddAttribute("NodeId",
-                      "The node ID (0-13) this disc belongs to.",
+                      "Node ID 0-13.",
                       UintegerValue(0),
                       MakeUintegerAccessor(&ActionEnforcingQueueDisc::m_nodeId),
                       MakeUintegerChecker<uint32_t>());
@@ -50,9 +50,9 @@ inline ActionEnforcingQueueDisc::ActionEnforcingQueueDisc()
     m_rng->SetAttribute("Min", DoubleValue(0.0));
     m_rng->SetAttribute("Max", DoubleValue(1.0));
 }
+
 inline bool ActionEnforcingQueueDisc::DoEnqueue(Ptr<QueueDiscItem> item)
 {
-    // 1. Pre-enforcement arrival count.
     bool isAttack = IsAttackPacket(item->GetPacket());
     if (m_nodeId < g_rewardState.size())
     {
@@ -65,38 +65,47 @@ inline bool ActionEnforcingQueueDisc::DoEnqueue(Ptr<QueueDiscItem> item)
     double keepProbability = 1.0;
     switch (action)
     {
-    case 0: keepProbability = 1.0;  break;   // Allow
-    case 1: keepProbability = 0.5;  break;   // Rate-limit
-    case 2: keepProbability = 0.1;  break;   // Throttle
-    case 3: keepProbability = 0.0;  break;   // Drop
-    // Reroute (PLACEHOLDER): a lighter partial-throttle, distinct from
-    // Throttle's 10%, until real alternate-path forwarding is implemented.
-    // Kept high (70%) so the agent can learn that Reroute preserves more
-    // legitimate traffic than Throttle/Drop, even though no egress path
-    // actually changes. See Limitations in the report.
+    case 0: keepProbability = 1.0;  break;
+    case 1: keepProbability = 0.5;  break;
+    case 2: keepProbability = 0.1;  break;
+    case 3: keepProbability = 0.0;  break;
     case 4: keepProbability = 0.7;  break;
     default: keepProbability = 1.0; break;
     }
 
-    if (m_rng->GetValue() < keepProbability)
+    // Enforcement drop: explicitly call DropBeforeEnqueue so the Drop
+    // trace fires regardless of ns-3 version behavior on `return false`.
+    if (m_rng->GetValue() >= keepProbability)
     {
-        if (GetMaxSize().GetValue() > m_queue.size())
-        {
-            m_queue.push_back(item);
-            return true;
-        }
+        DropBeforeEnqueue(item, "EnforcementDrop");
         return false;
     }
-    return false;
+
+    // Queue-full drop
+    if (GetMaxSize().GetValue() <= m_queue.size())
+    {
+        DropBeforeEnqueue(item, "QueueFull");
+        return false;
+    }
+
+    m_queue.push_back(item);
+
+    if (m_nodeId < g_rewardState.size())
+    {
+        if (isAttack) g_rewardState[m_nodeId].attackForwarded++;
+        else          g_rewardState[m_nodeId].legitForwarded++;
+    }
+
+    return true;
 }
 
 inline Ptr<QueueDiscItem> ActionEnforcingQueueDisc::DoDequeue()
 {
     if (!m_queue.empty())
     {
-        Ptr<QueueDiscItem> item = m_queue.front();
+        Ptr<QueueDiscItem> it = m_queue.front();
         m_queue.pop_front();
-        return item;
+        return it;
     }
     return nullptr;
 }
@@ -106,15 +115,8 @@ inline Ptr<const QueueDiscItem> ActionEnforcingQueueDisc::DoPeek()
     return m_queue.empty() ? nullptr : m_queue.front();
 }
 
-inline bool ActionEnforcingQueueDisc::CheckConfig()
-{
-    return true;
-}
-
-inline void ActionEnforcingQueueDisc::InitializeParams()
-{
-}
+inline bool ActionEnforcingQueueDisc::CheckConfig() { return true; }
+inline void ActionEnforcingQueueDisc::InitializeParams() {}
 
 } // namespace ns3
-
 #endif
