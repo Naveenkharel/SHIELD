@@ -10,6 +10,7 @@
 #include "benign-traffic-app.h"
 #include "enforcement_state.h"
 
+#include <cstdlib>
 #include <vector>
 #include <iostream>
 #include <memory>
@@ -23,7 +24,8 @@ public:
         : m_stepCount(0)
     {
         RngSeedManager::SetSeed(12345);
-        RngSeedManager::SetRun(1);
+        const char* runEnv = std::getenv("SHIELD_RUN");
+        RngSeedManager::SetRun(runEnv ? static_cast<uint64_t>(std::atoi(runEnv)) : 1);
     }
 
     // ---- Flavor restriction (train/test split) ----

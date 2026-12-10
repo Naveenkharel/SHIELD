@@ -8,6 +8,8 @@
 #include "ns3/queue-disc.h"
 #include "reward_utils.h"
 #include "nsfnet-topology.h"
+#include "reward_math.h"      // Action, RouterRewardState, weights, formula
+#include "packet_class.h"      // BENIGN / ATTACK / OTHER
 
 #include <vector>
 #include <cstdint>
@@ -15,36 +17,23 @@
 
 namespace ns3 {
 
-enum class Action {
-    NONE,
-    RATE_LIMIT,
-    THROTTLE,
-    DROP,
-    REROUTE
-};
-
-struct RouterRewardState
-{
-    uint32_t arrivedLegit    = 0;
-    uint32_t arrivedAttack   = 0;
-    uint32_t legitDropped    = 0;
-    uint32_t attackDropped   = 0;
-    uint32_t legitForwarded  = 0;
-    uint32_t attackForwarded = 0;
-};
+// Set to true to print one [RewardDbg] line per step.
+constexpr bool REWARD_DEBUG = false;
 
 static std::vector<RouterRewardState> g_rewardState;
 
-// Callback fired by the QueueDisc "Drop" trace.
 static void DropCallback(uint32_t nodeId, Ptr<const QueueDiscItem> item)
 {
     if (nodeId >= g_rewardState.size()) return;
-    if (IsAttackPacket(item->GetPacket()))
-        g_rewardState[nodeId].attackDropped++;
-    else
-        g_rewardState[nodeId].legitDropped++;
+    switch (ClassifyPacket(item->GetPacket()))
+    {
+    case PktClass::ATTACK: g_rewardState[nodeId].attackDropped++; break;
+    case PktClass::BENIGN: g_rewardState[nodeId].legitDropped++;  break;
+    default: break;   // untagged replies (ICMP unreachable, RST) are not counted
+    }
 }
 
+// Must be called AFTER InitializeTelemetry() and after all qdiscs exist.
 inline void InitializeRewardState(const Topology& topo)
 {
     uint32_t nNodes = topo.nodes.GetN();
@@ -69,87 +58,45 @@ inline void InitializeRewardState(const Topology& topo)
             hookedCount++;
         }
     }
-
     std::cout << "[RewardInit] Hooked Drop traces on " << hookedCount
               << " qdiscs out of " << nNodes << " nodes" << std::endl;
 }
 
-constexpr double W_THROUGHPUT = 1.0;
-constexpr double W_FP_PENALTY = 3.0;
-constexpr double W_ATTACK     = 2.0;
-
+// Returns the team reward for the window that just ended, then clears counters.
 inline double ComputeReward(const Topology& topo,
                             const std::vector<Action>& actions)
 {
-    double throughputReward = 0.0;
-    int    loadedRouters    = 0;
-    double fpPenaltyTotal   = 0.0;
-    int    aggressiveRouters = 0;
-    double attackPenalty    = 0.0;
-    int    attackLoadedRouters = 0;
+    RewardBreakdown b = ComputeRewardFromCounters(g_rewardState, actions);
 
-    uint32_t nNodes = topo.nodes.GetN();
-
-    for (uint32_t i = 0; i < nNodes; ++i)
+    if (REWARD_DEBUG)
     {
-        const RouterRewardState& s = g_rewardState[i];
+        uint32_t sL = 0, sA = 0;
+        for (const auto& s : g_rewardState) { sL += s.arrivedLegit; sA += s.arrivedAttack; }
+        std::cout << "[RewardDbg] t=" << Simulator::Now().GetSeconds()
+                  << " legitArr=" << sL << " attackArr=" << sA
+                  << " legitFrac=" << b.legitFrac << " reach=" << b.reach
+                  << " waste=" << b.waste << " reward=" << b.reward << std::endl;
 
-        if (s.arrivedLegit > 0)
+        // Per-router attack accounting: which routers carry the attack, how much
+        // they received, forwarded, and dropped (enforcement OR queue overflow).
+        std::cout << "[RewardAtk] t=" << Simulator::Now().GetSeconds();
+        bool any = false;
+        for (uint32_t i = 0; i < g_rewardState.size(); ++i)
         {
-            uint32_t success = (s.arrivedLegit >= s.legitDropped)
-                                   ? s.arrivedLegit - s.legitDropped : 0;
-            throughputReward += static_cast<double>(success) / s.arrivedLegit;
-            loadedRouters++;
+            const RouterRewardState& s = g_rewardState[i];
+            if (s.arrivedAttack == 0) continue;
+            any = true;
+            std::cout << " r" << i << "[arr=" << s.arrivedAttack << " fwd=" << s.attackForwarded
+                      << " drop=" << s.attackDropped << " legitArr=" << s.arrivedLegit
+                      << " legitDrop=" << s.legitDropped << "]";
         }
-
-        if (actions[i] != Action::NONE)
-        {
-            uint32_t total = s.arrivedLegit + s.arrivedAttack;
-            if (total > 0)
-                fpPenaltyTotal += static_cast<double>(s.arrivedLegit) / total;
-            else
-                fpPenaltyTotal += 1.0;
-            aggressiveRouters++;
-        }
-
-        if (s.arrivedAttack > 0)
-        {
-            double frac = static_cast<double>(s.attackForwarded) / s.arrivedAttack;
-            attackPenalty += frac;
-            attackLoadedRouters++;
-        }
+        if (!any) std::cout << " (no router counted any attack packet)";
+        std::cout << std::endl;
     }
 
-    double avgThroughput = (loadedRouters > 0)       ? throughputReward / loadedRouters       : 1.0;
-    double avgFpPenalty  = (aggressiveRouters > 0)   ? fpPenaltyTotal   / aggressiveRouters   : 0.0;
-    double avgAttack     = (attackLoadedRouters > 0) ? attackPenalty    / attackLoadedRouters : 0.0;
-
-    double reward = W_THROUGHPUT * avgThroughput
-                  - W_FP_PENALTY * avgFpPenalty
-                  - W_ATTACK     * avgAttack;
-
-    uint32_t sumLegit = 0, sumAttack = 0, sumLD = 0, sumAD = 0, sumLF = 0, sumAF = 0;
-    for (uint32_t i = 0; i < nNodes; ++i) {
-        sumLegit  += g_rewardState[i].arrivedLegit;
-        sumAttack += g_rewardState[i].arrivedAttack;
-        sumLD     += g_rewardState[i].legitDropped;
-        sumAD     += g_rewardState[i].attackDropped;
-        sumLF     += g_rewardState[i].legitForwarded;
-        sumAF     += g_rewardState[i].attackForwarded;
-    }
-    std::cout << "[RewardDbg] t=" << Simulator::Now().GetSeconds()
-              << " legit=" << sumLegit << " attack=" << sumAttack
-              << " legitDrop=" << sumLD << " attackDrop=" << sumAD
-              << " legitFwd=" << sumLF << " attackFwd=" << sumAF
-              << " avgThr=" << avgThroughput
-              << " fpPen=" << avgFpPenalty
-              << " atkPen=" << avgAttack
-              << " reward=" << reward << std::endl;
-
-    for (uint32_t i = 0; i < nNodes; ++i)
-        g_rewardState[i] = RouterRewardState{};
-
-    return reward;
+    for (auto& s : g_rewardState) s = RouterRewardState{};
+    (void)topo;
+    return b.reward;
 }
 
 } // namespace ns3

@@ -4,6 +4,7 @@
 #include "ns3/traffic-control-module.h"
 #include "enforcement_state.h"
 #include "reward_utils.h"
+#include "packet_class.h"
 #include "reward_computation.h"
 
 namespace ns3 {
@@ -13,6 +14,9 @@ class ActionEnforcingQueueDisc : public QueueDisc
 public:
     static TypeId GetTypeId();
     ActionEnforcingQueueDisc();
+
+    // Real occupancy (base-class GetNPackets() stays 0 because m_queue bypasses it).
+    uint32_t GetQueueLength() const { return static_cast<uint32_t>(m_queue.size()); }
 
 private:
     bool DoEnqueue(Ptr<QueueDiscItem> item) override;
@@ -53,11 +57,11 @@ inline ActionEnforcingQueueDisc::ActionEnforcingQueueDisc()
 
 inline bool ActionEnforcingQueueDisc::DoEnqueue(Ptr<QueueDiscItem> item)
 {
-    bool isAttack = IsAttackPacket(item->GetPacket());
+    const PktClass cls = ClassifyPacket(item->GetPacket());   // OTHER (untagged) is ignored by the reward
     if (m_nodeId < g_rewardState.size())
     {
-        if (isAttack) g_rewardState[m_nodeId].arrivedAttack++;
-        else          g_rewardState[m_nodeId].arrivedLegit++;
+        if (cls == PktClass::ATTACK)      g_rewardState[m_nodeId].arrivedAttack++;
+        else if (cls == PktClass::BENIGN) g_rewardState[m_nodeId].arrivedLegit++;
     }
 
     int action = g_enforcementState[m_nodeId];
@@ -92,8 +96,8 @@ inline bool ActionEnforcingQueueDisc::DoEnqueue(Ptr<QueueDiscItem> item)
 
     if (m_nodeId < g_rewardState.size())
     {
-        if (isAttack) g_rewardState[m_nodeId].attackForwarded++;
-        else          g_rewardState[m_nodeId].legitForwarded++;
+        if (cls == PktClass::ATTACK)      g_rewardState[m_nodeId].attackForwarded++;
+        else if (cls == PktClass::BENIGN) g_rewardState[m_nodeId].legitForwarded++;
     }
 
     return true;

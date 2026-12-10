@@ -47,6 +47,15 @@ static std::map<Ipv4Address, uint32_t>   g_ipToNodeId;
 static std::vector<double>               g_maxPlausiblePacketsPerWindow;
 static std::vector<uint32_t>             g_nodeQueueCapacity;
 
+// ActionEnforcingQueueDisc keeps its own deque and bypasses the base-class
+// accounting, so QueueDisc::GetNPackets() is ALWAYS 0 for it.  Read the real
+// occupancy from the disc itself.
+static inline uint32_t QdiscOccupancy(Ptr<QueueDisc> q)
+{
+    Ptr<ActionEnforcingQueueDisc> a = DynamicCast<ActionEnforcingQueueDisc>(q);
+    return a ? a->GetQueueLength() : q->GetNPackets();
+}
+
 // ===================================================================
 // IPv4 receive callback – fires for EVERY IPv4 packet arriving at a node.
 // Signature matches Ipv4L3Protocol::Rx trace: void(Ptr<const Packet>, Ptr<Ipv4>, uint32_t interface)
@@ -65,13 +74,17 @@ static void Ipv4RxCallback(Ptr<const Packet> packet, Ptr<Ipv4> ipv4, uint32_t in
     Ipv4Address srcAddr = ipHeader.GetSource();
     Ipv4Address dstAddr = ipHeader.GetDestination();
 
+    // Addresses that are not router interfaces (notably the external attacker
+    // host, which is created AFTER g_ipToNodeId is built) must still be
+    // counted.  Previously such packets were silently dropped here, which made
+    // the attack invisible to every observation feature.  Give each unknown
+    // address its own flow identity instead.
     auto srcIt = g_ipToNodeId.find(srcAddr);
     auto dstIt = g_ipToNodeId.find(dstAddr);
-    if (srcIt == g_ipToNodeId.end() || dstIt == g_ipToNodeId.end())
-        return;
-
-    uint32_t srcNode = srcIt->second;
-    uint32_t dstNode = dstIt->second;
+    uint32_t srcNode = (srcIt != g_ipToNodeId.end()) ? srcIt->second
+                                                     : (0x80000000u | srcAddr.Get());
+    uint32_t dstNode = (dstIt != g_ipToNodeId.end()) ? dstIt->second
+                                                     : (0x80000000u | dstAddr.Get());
 
     RouterTelemetryState::FlowKey flow(srcNode, dstNode);
     g_telemetryState[nodeId].flowPacketCounts[flow]++;
@@ -85,7 +98,7 @@ static void Ipv4RxCallback(Ptr<const Packet> packet, Ptr<Ipv4> ipv4, uint32_t in
 inline void InitializeTelemetry(const Topology& topo)
 {
     uint32_t nNodes = topo.nodes.GetN();
-    g_telemetryState.resize(nNodes);
+    g_telemetryState.assign(nNodes, RouterTelemetryState{});   // resize() would keep stale counters
     g_maxPlausiblePacketsPerWindow.resize(nNodes, 0.0);
     g_nodeQueueCapacity.resize(nNodes, 0);
     g_ipToNodeId.clear();
@@ -174,7 +187,7 @@ inline void InitializeTelemetry(const Topology& topo)
             if (!p2pDev) continue;
             Ptr<QueueDisc> qdisc = tcLayer->GetRootQueueDiscOnDevice(dev);
             if (qdisc)
-                currentOccupancy += qdisc->GetNPackets();
+                currentOccupancy += QdiscOccupancy(qdisc);
         }
         g_telemetryState[i].queueAtWindowStart = currentOccupancy;
     }
@@ -202,7 +215,7 @@ inline std::vector<std::vector<double>> ComputeObservation(const Topology& topo)
             if (!p2pDev) continue;
             Ptr<QueueDisc> qdisc = tcLayer->GetRootQueueDiscOnDevice(dev);
             if (qdisc)
-                currentQueue += qdisc->GetNPackets();
+                currentQueue += QdiscOccupancy(qdisc);
         }
 
         uint32_t capacity        = g_nodeQueueCapacity[i];
