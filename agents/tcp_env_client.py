@@ -26,6 +26,11 @@ import socket
 
 import numpy as np
 
+# Raw queue-level / arrival-rate features sit around 1e-3 (benign) .. 1 (attack),
+# far too small a range for an MLP.  log1p scaling spreads them over [0, 1].
+RATE_FEATURES = (0, 2, 6, 7, 8, 9, 10, 11)
+RATE_SCALE_K = 1000.0
+
 
 class TCPEnvClient:
     """
@@ -33,7 +38,7 @@ class TCPEnvClient:
     """
 
     def __init__(self, host: str, port: int = 9999, n_agents: int = 14, obs_dim: int = 12,
-                 connect_timeout: float = 10.0):
+                 connect_timeout: float = 10.0, scale_obs: bool = True):
         """
         Args:
             host: IP or hostname of Keshav's machine (or "localhost" if
@@ -47,6 +52,7 @@ class TCPEnvClient:
         self.port = port
         self.n_agents = n_agents
         self.obs_dim = obs_dim
+        self.scale_obs = scale_obs
 
         self._sock = socket.create_connection((host, port), timeout=connect_timeout)
         # makefile() gives us a buffered, line-oriented read/write interface
@@ -100,6 +106,7 @@ class TCPEnvClient:
 
      obs = np.asarray(response["obs"], dtype=np.float32)
      self._validate_obs_shape(obs)
+     obs = self._scale(obs)
 
      self._has_been_reset = True
      return obs
@@ -134,6 +141,7 @@ class TCPEnvClient:
 
         next_obs = np.asarray(response["obs"], dtype=np.float32)
         self._validate_obs_shape(next_obs)
+        next_obs = self._scale(next_obs)
 
         reward = float(response["reward"])
         done = bool(response["done"])
@@ -163,6 +171,14 @@ class TCPEnvClient:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+    def _scale(self, obs: np.ndarray) -> np.ndarray:
+        if not self.scale_obs:
+            return obs
+        obs = obs.copy()
+        idx = list(RATE_FEATURES)
+        obs[:, idx] = np.log1p(obs[:, idx] * RATE_SCALE_K) / np.log1p(RATE_SCALE_K)
+        return obs
+
     def _validate_obs_shape(self, obs: np.ndarray):
         expected_shape = (self.n_agents, self.obs_dim)
         if obs.shape != expected_shape:

@@ -70,6 +70,7 @@ def run_training(args):
         buffer_capacity=args.buffer_capacity,
         target_update_freq=args.target_update_freq,
         device=args.device,
+        noop_bias=args.noop_bias,
     )
 
     os.makedirs(args.checkpoint_dir, exist_ok=True)
@@ -175,7 +176,10 @@ def parse_args():
     parser.add_argument("--max_steps_per_episode", type=int, default=500,
                         help="Safety cap in case the server never returns done=True.")
     parser.add_argument("--batch_size", type=int, default=32)
-    parser.add_argument("--gamma", type=float, default=0.99)
+    parser.add_argument("--gamma", type=float, default=0.9,
+                        help="Reward is nearly myopic here (UDP background, exogenous attack timing); 0.99 only adds variance.")
+    parser.add_argument("--noop_bias", type=float, default=0.6,
+                        help="When exploring, probability of choosing Allow.")
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--buffer_capacity", type=int, default=50000)
     parser.add_argument("--target_update_freq", type=int, default=200)

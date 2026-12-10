@@ -44,6 +44,8 @@ class QMIXTrainer:
         buffer_capacity: int = 50000,
         target_update_freq: int = 200,
         device: str = "cpu",
+        grad_clip_norm: float = 10.0,
+        noop_bias: float = 0.6,
     ):
         """
         Args:
@@ -57,6 +59,13 @@ class QMIXTrainer:
             target_update_freq: how many train_step() calls between hard
                                  target-network updates.
             device: "cpu" or "cuda".
+            grad_clip_norm: max gradient norm, enforced every train_step()
+                             via clip_grad_norm_. Without this, a single
+                             large TD-error can produce a huge gradient,
+                             pushing Q-values further out, producing an
+                             even larger TD-error next step -- a feedback
+                             loop that manifests as avg_loss climbing into
+                             the tens/hundreds instead of stabilizing.
         """
         self.n_agents = n_agents
         self.obs_dim = obs_dim
@@ -65,6 +74,8 @@ class QMIXTrainer:
         self.gamma = gamma
         self.target_update_freq = target_update_freq
         self.device = torch.device(device)
+        self.grad_clip_norm = grad_clip_norm
+        self.noop_bias = noop_bias
 
         # --- Online networks (actively trained) ---
         self.q_network = QNetwork(obs_dim, n_actions).to(self.device)
@@ -108,7 +119,12 @@ class QMIXTrainer:
             action: int, index in [0, n_actions).
         """
         if random.random() < epsilon:
-            return random.randrange(self.n_actions)
+            # Biased exploration: 4 of the 5 actions hurt legit traffic, so a
+            # uniform random action makes ~11 of 14 routers misbehave at
+            # epsilon=0.5.  Explore "Allow" most of the time instead.
+            if random.random() < self.noop_bias:
+                return 0
+            return random.randrange(1, self.n_actions)
 
         with torch.no_grad():
             obs_tensor = torch.tensor(obs, dtype=torch.float32, device=self.device)
@@ -169,15 +185,36 @@ class QMIXTrainer:
 
         q_tot = self.mixing_network(chosen_q, state)  # (batch, 1)
 
-        # ---- Step 2: target Q-values (best possible next action, via target nets) ----
+        # ---- Step 2: target Q-values (Double-Q, via target nets) ----
+        # DOUBLE-Q FIX: vanilla Q-learning picks the next action using
+        # target_q_all_actions.max(dim=2) -- the SAME network that then
+        # evaluates it. This systematically overestimates Q-values,
+        # because any noise that makes an action LOOK good also makes it
+        # the one selected, and that same noisy network confirms its own
+        # choice. Combined with QMIX's bootstrapping (today's target feeds
+        # tomorrow's prediction), this is a major contributor to runaway
+        # loss growth.
+        #
+        # Double-Q fix: use the ONLINE network to SELECT the best next
+        # action, but the TARGET network to EVALUATE its value. Selection
+        # and evaluation now come from two different networks, so the
+        # online network's noise no longer gets to "confirm itself."
         with torch.no_grad():
             next_obs_flat = next_obs.view(batch_len * self.n_agents, self.obs_dim)
+
+            # Selection: online network picks the greedy action per agent.
+            online_next_q = self.q_network(next_obs_flat)
+            online_next_q = online_next_q.view(batch_len, self.n_agents, self.n_actions)
+            best_next_actions = online_next_q.argmax(dim=2, keepdim=True)  # (batch, n_agents, 1)
+
+            # Evaluation: target network scores THAT action (not its own argmax).
             target_q_all_actions = self.target_q_network(next_obs_flat)
             target_q_all_actions = target_q_all_actions.view(
                 batch_len, self.n_agents, self.n_actions
             )
-            # Best possible action per agent, according to the FROZEN target network.
-            target_max_q, _ = target_q_all_actions.max(dim=2)  # (batch, n_agents)
+            target_max_q = torch.gather(
+                target_q_all_actions, dim=2, index=best_next_actions
+            ).squeeze(-1)  # (batch, n_agents)
 
             target_q_tot = self.target_mixing_network(target_max_q, next_state)  # (batch, 1)
 
@@ -189,6 +226,18 @@ class QMIXTrainer:
 
         self.optimizer.zero_grad()
         loss.backward()
+
+        # GRADIENT CLIPPING FIX: cap the total gradient norm across both
+        # networks before the optimizer applies it. This is the direct
+        # fix for avg_loss climbing into the tens/hundreds over training --
+        # without this, one large TD-error produces an oversized update,
+        # which pushes Q-values further from sane values, which produces
+        # an even larger TD-error next step.
+        torch.nn.utils.clip_grad_norm_(
+            list(self.q_network.parameters()) + list(self.mixing_network.parameters()),
+            max_norm=self.grad_clip_norm,
+        )
+
         self.optimizer.step()
 
         # ---- Step 5: periodically hard-update target networks ----
