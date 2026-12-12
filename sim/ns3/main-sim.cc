@@ -1,6 +1,7 @@
 #include "ns3/core-module.h"
 #include "ns3/simulator.h"
 #include "sim_controller.h"
+#include "validate_reroute.h"
 #include <iostream>
 #include <iomanip>
 #include <fstream>
@@ -165,6 +166,32 @@ int main(int argc, char* argv[])
         int n = 10;
         if (argc > 2) n = std::stoi(argv[2]);
         RunShapeAssertionTest(n);
+    }
+    else if (mode == "pcap" || mode == "--pcap") {
+        // Evidence that each generated flood is the protocol it claims to
+        // be: capture the attacker's access link for 0.2 s of each flood
+        // and save it as a Wireshark-readable .pcap file.
+        std::string dir = argc > 2 ? argv[2] : ".";
+        // Real IPv4/TCP/ICMP checksums so Wireshark shows valid packets
+        // (the simulation itself skips them for speed).
+        GlobalValue::Bind("ChecksumEnabled", BooleanValue(true));
+        const char* names[3] = {"udp_flood", "tcp_syn_flood", "icmp_flood"};
+        for (int f = 0; f < 3; ++f) {
+            g_attackPcapPrefix = dir + "/" + names[f];
+            SimController c;
+            EpisodeConfig cfg;
+            cfg.entry = 0; cfg.target = 12; cfg.flavor = f; cfg.intensity = 0.05;
+            cfg.attack = 1; cfg.flash = 0; cfg.attackStart = 1.0; cfg.attackDuration = 0.2;
+            cfg.steps = 13;
+            c.Reset(cfg);
+            for (int k = 0; k < 13; ++k) c.StepOnce(std::vector<int>(14, 0));
+            std::cout << "wrote " << g_attackPcapPrefix << "-*.pcap\n";
+        }
+        g_attackPcapPrefix.clear();
+        Simulator::Destroy();
+    }
+    else if (mode == "validate" || mode == "--validate") {
+        return ns3::validate::RunAll();
     }
     else {
         RunAllTests();

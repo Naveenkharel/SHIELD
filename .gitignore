@@ -12,3 +12,12 @@ logs/
 results/
 *.log
 .DS_Store
+# local venv / run outputs
+naveenvirtual/
+agents/ckpt_*/
+evaluation/results/*.server.log
+agents/checkpoints*/
+# keep evaluation and SHAP results (CSV/TXT) under version control
+!evaluation/results/
+!explainability/results/
+evaluation/results/logs/

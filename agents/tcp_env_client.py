@@ -28,7 +28,9 @@ import numpy as np
 
 # Raw queue-level / arrival-rate features sit around 1e-3 (benign) .. 1 (attack),
 # far too small a range for an MLP.  log1p scaling spreads them over [0, 1].
-RATE_FEATURES = (0, 2, 6, 7, 8, 9, 10, 11)
+# 6 = next-hop queue, 9 = max neighbour queue.
+# 7 (utilisation), 8 (detour ratio), 10 (reroute flag), 11 (hops) are already spread.
+RATE_FEATURES = (0, 2, 6, 9)
 RATE_SCALE_K = 1000.0
 
 
@@ -87,29 +89,36 @@ class TCPEnvClient:
     # ------------------------------------------------------------------
     # Gym-style interface
     # ------------------------------------------------------------------
-    def reset(self, flavors=None) -> np.ndarray:
-     """
-      Start a new episode.
+    def reset(self, flavors=None, **scenario) -> np.ndarray:
+        """
+        Start a new episode.
 
-     Args:
-        flavors: optional list of attack types to allow this episode.
-                 0=UDP, 1=TCP SYN, 2=ICMP. None = server default {0,1,2}.
+        Args:
+            flavors: optional list of attack types to allow this episode.
+                     0=UDP, 1=TCP SYN, 2=ICMP. None = server default {0,1,2}.
+            **scenario: optional fixed scenario values (omit = random):
+                entry, target, flavor, intensity, attack_start,
+                attack_duration, attack (0/1), flash (0/1), flash_start,
+                flash_duration, steps, fast_tier (0/1), p_attack, p_flash
 
-     Returns:
-         obs: np.ndarray, shape (n_agents, obs_dim)
-     """
-     msg = {"cmd": "reset"}
-     if flavors is not None:
-        msg["flavors"] = flavors
-     self._send(msg)
-     response = self._receive()
+        Returns:
+            obs: np.ndarray, shape (n_agents, obs_dim)
+        """
+        msg = {"cmd": "reset"}
+        if flavors is not None:
+            msg["flavors"] = list(flavors)
+        for k, v in scenario.items():
+            if v is not None:
+                msg[k] = v
+        self._send(msg)
+        response = self._receive()
 
-     obs = np.asarray(response["obs"], dtype=np.float32)
-     self._validate_obs_shape(obs)
-     obs = self._scale(obs)
+        obs = np.asarray(response["obs"], dtype=np.float32)
+        self._validate_obs_shape(obs)
+        obs = self._scale(obs)
 
-     self._has_been_reset = True
-     return obs
+        self._has_been_reset = True
+        return obs
 
     def step(self, actions):
         """
@@ -122,7 +131,11 @@ class TCPEnvClient:
             next_obs: np.ndarray, shape (n_agents, obs_dim)
             reward: float
             done: bool
-            info: dict (always empty for this bridge)
+            info: dict with this step's ground-truth metrics (legit_frac,
+                  victim_load, fast_tier_engaged, reroute_accepted, ...);
+                  on the last step also info["episode"] = episode summary
+                  (detection_rate, false_positive_rate, survival, ...).
+                  Evaluation only -- never feed it to the agents.
         """
         if not self._has_been_reset:
             raise RuntimeError(
@@ -153,7 +166,9 @@ class TCPEnvClient:
             # with a clear error if reset() is forgotten.
             self._has_been_reset = False
 
-        info = {}
+        info = dict(response.get("info", {}))
+        if "episode" in response:
+            info["episode"] = response["episode"]
         return next_obs, reward, done, info
 
     def close(self):

@@ -35,6 +35,8 @@ struct NeighborLinkInfo
 {
     uint32_t neighborId;
     Ptr<PointToPointNetDevice> localDevice;
+    Ipv4Address gatewayAddress;
+    uint32_t interfaceIndex;
 };
 
 using NodeNeighborMap = std::map<uint32_t, std::vector<NeighborLinkInfo>>;
@@ -69,7 +71,10 @@ inline void SetQueueDiscOnNode(const NodeNeighborMap& map, uint32_t nodeId,
 // ===================================================================
 // Topology builder (no longer calls PopulateRoutingTables)
 // ===================================================================
-inline Topology BuildNsfnetTopology()
+// linkScale multiplies every link data rate (1.0 = NSFNET values,
+// 100 Mbps - 1 Gbps).  All traffic is sized relative to link capacity, so
+// a smaller scale gives the same dynamics with fewer packets (faster).
+inline Topology BuildNsfnetTopology(double linkScale = 1.0)
 {
     static const std::array<NsfnetEdge, 21> edges = {{
         {0,  1,  "500Mbps",  "3.9ms"},
@@ -103,25 +108,57 @@ inline Topology BuildNsfnetTopology()
     InternetStackHelper internet;
     internet.Install(topo.nodes);
 
-    for (const auto& edge : edges)
-    {
-        PointToPointHelper p2p;
-        p2p.SetDeviceAttribute("DataRate", StringValue(edge.dataRate));
-        p2p.SetChannelAttribute("Delay", StringValue(edge.delay));
-        p2p.SetQueue("ns3::DropTailQueue", "MaxSize", StringValue("1p"));
+   for (const auto& edge : edges)
+     {
+     PointToPointHelper p2p;
+     p2p.SetDeviceAttribute(
+        "DataRate",
+        DataRateValue(DataRate(static_cast<uint64_t>(
+            DataRate(edge.dataRate).GetBitRate() * linkScale))));
+     p2p.SetChannelAttribute("Delay", StringValue(edge.delay));
+     p2p.SetQueue("ns3::DropTailQueue", "MaxSize", StringValue("1p"));
 
-        NetDeviceContainer devices = p2p.Install(topo.nodes.Get(edge.srcId),
-                                                 topo.nodes.Get(edge.dstId));
+     NetDeviceContainer devices = p2p.Install(
+        topo.nodes.Get(edge.srcId),
+        topo.nodes.Get(edge.dstId)
+     );
 
-        topo.neighborMap[edge.srcId].push_back(
-            {edge.dstId, DynamicCast<PointToPointNetDevice>(devices.Get(0))});
-        topo.neighborMap[edge.dstId].push_back(
-            {edge.srcId, DynamicCast<PointToPointNetDevice>(devices.Get(1))});
+     // Assign IP addresses to both ends of the link
+     Ipv4InterfaceContainer interfaces = address.Assign(devices);
 
-        address.Assign(devices);
-        address.NewNetwork();
-        topo.edges.push_back(edge);
-    }
+     // Get IPv4 objects for both routers
+     Ptr<Ipv4> srcIpv4 =
+        topo.nodes.Get(edge.srcId)->GetObject<Ipv4>();
+
+     Ptr<Ipv4> dstIpv4 =
+        topo.nodes.Get(edge.dstId)->GetObject<Ipv4>();
+
+     // Get interface indices corresponding to the link devices
+     uint32_t srcInterface =
+        srcIpv4->GetInterfaceForDevice(devices.Get(0));
+
+     uint32_t dstInterface =
+        dstIpv4->GetInterfaceForDevice(devices.Get(1));
+
+     // Store both directions with the neighbor's IP as the gateway
+     topo.neighborMap[edge.srcId].push_back({
+        edge.dstId,
+        DynamicCast<PointToPointNetDevice>(devices.Get(0)),
+        interfaces.GetAddress(1),
+        srcInterface
+     });
+
+     topo.neighborMap[edge.dstId].push_back({
+        edge.srcId,
+        DynamicCast<PointToPointNetDevice>(devices.Get(1)),
+        interfaces.GetAddress(0),
+        dstInterface
+     });
+
+     address.NewNetwork();
+ 
+     topo.edges.push_back(edge);
+     } 
 
     // Global routing is now called AFTER external hosts are added (in Reset())
     return topo;
@@ -233,16 +270,26 @@ GetLastHopInfo(const Topology& topo, uint32_t src, uint32_t dst)
  * These are representative numbers, not derived from NSFNET data, and are
  * intentionally generous so the access link is not the bottleneck.
  */
+// When non-empty, the attacker's access link is captured to
+// <prefix>-<node>-<dev>.pcap (Wireshark format).  Set by "main-sim pcap".
+inline std::string g_attackPcapPrefix;
+
 inline Ptr<Node> CreateExternalAttackerHost(const Topology& topo,
-                                            uint32_t entryRouterId)
+                                            uint32_t entryRouterId,
+                                            double linkScale = 1.0)
 {
     Ptr<Node> hostNode = CreateObject<Node>();
 
     PointToPointHelper p2p;
-    p2p.SetDeviceAttribute("DataRate", StringValue("1Gbps"));
+    // Access link: 2x the largest backbone rate so it is never the
+    // bottleneck.
+    p2p.SetDeviceAttribute("DataRate",
+        DataRateValue(DataRate(static_cast<uint64_t>(2e9 * linkScale))));
     p2p.SetChannelAttribute("Delay", StringValue("1ms"));
 
     NetDeviceContainer devices = p2p.Install(hostNode, topo.nodes.Get(entryRouterId));
+    if (!g_attackPcapPrefix.empty())
+        p2p.EnablePcap(g_attackPcapPrefix, devices.Get(0), true);
 
     InternetStackHelper internet;
     internet.Install(hostNode);

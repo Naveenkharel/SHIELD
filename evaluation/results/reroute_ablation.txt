@@ -1,0 +1,28 @@
+=== set: mixed (30 episodes, SHIELD_RUN=1) paired scenarios: OK ===
+policy                   reward surv(atk) atkReach flashLegit    fpr RR rtr-steps
+qmix               185.7 +/- 1.8     0.943    0.188      0.770  0.013          350
+qmix_noreroute     183.7 +/- 2.4     0.905    0.141      0.613  0.040            0
+qmix_forced        184.0 +/- 2.6     0.946    0.197      0.807  0.018          547
+none               145.1 +/- 9.7     0.919    0.967      0.663  0.002            0
+  qmix - qmix_noreroute: +1.96 per episode (paired t=1.37), better 6, equal 20, worse 4
+  qmix_forced - qmix: -1.63 per episode (paired t=-1.30), better 1, equal 25, worse 4
+  qmix - none: +40.57 per episode (paired t=4.25), better 24, equal 2, worse 4
+  QMIX rerouted in 10 episodes; there A-B reward = +5.88 (better in 6/10)
+    flash legit delivery in those episodes: with reroute 0.770 vs masked 0.613
+  packet trace [qmix] while a router's Reroute was in force: legit-to-target packets on normal link 0, on detour link 793168; attack on normal 0, on detour 21691
+  packet trace [qmix_forced] while a router's Reroute was in force: legit-to-target packets on normal link 0, on detour link 1346471; attack on normal 0, on detour 118368
+
+=== set: flash (30 episodes, SHIELD_RUN=1) paired scenarios: OK ===
+policy                   reward surv(atk) atkReach flashLegit    fpr RR rtr-steps
+qmix               174.1 +/- 2.8     0.842    0.282      0.779  0.031         2021
+qmix_noreroute     167.1 +/- 2.6     0.750    0.236      0.593  0.107            0
+qmix_forced        171.7 +/- 3.2     0.878    0.313      0.815  0.035         2403
+none               164.4 +/- 5.9     0.773    0.852      0.648  0.006            0
+  qmix - qmix_noreroute: +7.00 per episode (paired t=2.20), better 18, equal 0, worse 12
+  qmix_forced - qmix: -2.45 per episode (paired t=-2.71), better 1, equal 16, worse 13
+  qmix - none: +9.71 per episode (paired t=1.80), better 16, equal 0, worse 14
+  QMIX rerouted in 30 episodes; there A-B reward = +7.00 (better in 18/30)
+    flash legit delivery in those episodes: with reroute 0.779 vs masked 0.593
+  packet trace [qmix] while a router's Reroute was in force: legit-to-target packets on normal link 0, on detour link 2825611; attack on normal 0, on detour 7105
+  packet trace [qmix_forced] while a router's Reroute was in force: legit-to-target packets on normal link 0, on detour link 3582914; attack on normal 0, on detour 29745
+

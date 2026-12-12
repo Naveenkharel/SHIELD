@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHIELD — Live DDoS Defense</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo">🛡</span>
+    <div>
+      <h1>SHIELD</h1>
+      <p>Decentralized MARL DDoS defense · NSFNET · live ns-3 simulation</p>
+    </div>
+  </div>
+  <div class="status">
+    <span id="status-pill" class="pill">connecting…</span>
+    <span class="clock">sim time <b id="simtime">0.0</b> s</span>
+    <label class="speed">speed
+      <select id="speed">
+        <option value="0.5">0.5×</option><option value="1" selected>1× real time</option>
+        <option value="2">2×</option><option value="4">4×</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main>
+  <section class="card controls">
+    <h2>Launch attack</h2>
+    <label>Attack type</label>
+    <div class="seg" id="flavor">
+      <button data-v="0" class="on">UDP flood</button>
+      <button data-v="1">TCP SYN flood</button>
+      <button data-v="2">ICMP flood</button>
+    </div>
+    <label>Attack pattern</label>
+    <div class="seg" id="pattern">
+      <button data-v="0" class="on" title="full rate for the whole attack (as in training)">Constant</button>
+      <button data-v="1" title="0.4 s bursts, 0.6 s pauses: tries to slip between detection windows">Pulsing</button>
+      <button data-v="2" title="rises slowly from 5% to 100%: tries to stay under the detector">Ramp-up</button>
+    </div>
+    <label>Intensity <b id="intensity-v">90</b>% of last-hop link</label>
+    <input type="range" id="intensity" min="10" max="100" step="5" value="90">
+    <label>Duration <b id="duration-v">6</b> s</label>
+    <input type="range" id="duration" min="2" max="12" step="1" value="6">
+    <div class="row">
+      <div><label>Entry router</label><select id="entry"></select></div>
+      <div><label>Target router</label><select id="target"></select></div>
+    </div>
+    <label class="check"><input type="checkbox" id="withflash"> add a legit flash crowd toward the target</label>
+    <button id="launch" class="btn danger">⚡ Launch attack</button>
+    <div class="row">
+      <button id="flashonly" class="btn">Flash crowd only</button>
+      <button id="reset" class="btn">Reset</button>
+    </div>
+    <p class="hint"><b>Flash crowd only</b> uses just the target router: legit users behind the target's slowest incoming link send 1.5&times; that link's capacity for 5 s, starting at 4 s. Attack type, pattern, intensity, duration and entry are ignored.</p>
+    <p class="hint">Each run first spends 3 s of normal traffic so every router learns its baseline (label-free). Both networks receive identical traffic.</p>
+    <h3>Actions</h3>
+    <ul class="legend" id="legend"></ul>
+    <h3>Links</h3>
+    <ul class="legend">
+      <li><i style="background:#38bdf8"></i>legit traffic</li>
+      <li><i style="background:#ef4444"></i>attack traffic</li>
+      <li><i class="dash"></i>reroute detour in force</li>
+    </ul>
+  </section>
+
+  <section class="card topo">
+    <div class="card-head">
+      <h2>Network topology</h2>
+      <div class="seg small" id="view">
+        <button data-v="shield" class="on">SHIELD-protected</button>
+        <button data-v="undefended">Undefended</button>
+      </div>
+    </div>
+    <svg id="topology" viewBox="0 0 1020 520"></svg>
+    <div class="agents" id="agents"></div>
+  </section>
+
+  <section class="card shap">
+    <h2>Why did router <span id="shap-router">0</span> decide that?</h2>
+    <p class="sub">SHAP values of the router's Q-network (12 local features, 50-sample normal background). Click a router to inspect it.</p>
+    <div id="shap-decision" class="decision">waiting…</div>
+    <div id="shap-bars"></div>
+    <p id="shap-text" class="explain"></p>
+    <p id="shap-lag" class="sub"></p>
+  </section>
+
+  <section class="card metrics">
+    <h2>Live comparison</h2>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="card charts">
+    <div class="chart"><h3>Legit throughput delivered (Mbps)</h3><canvas id="c-legit"></canvas></div>
+    <div class="chart"><h3>Attack packets reaching target (pkts/s)</h3><canvas id="c-attack"></canvas></div>
+    <div class="chart"><h3>Mean router queue occupancy</h3><canvas id="c-queue"></canvas></div>
+    <div class="chartlegend"><span><i style="background:#22c55e"></i>SHIELD-protected</span><span><i style="background:#f87171"></i>Undefended</span><span><i class="band"></i>attack active</span><span>┆ new run</span></div>
+  </section>
+
+  <section class="card log">
+    <h2>Event log</h2>
+    <ul id="log"></ul>
+  </section>
+
+  <section class="card summary" id="summary" hidden>
+    <h2>Episode result</h2>
+    <table id="summary-table"></table>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

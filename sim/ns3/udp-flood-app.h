@@ -6,6 +6,8 @@
 #include "ns3/packet.h"
 #include "ns3/log.h"
 #include "attack-tag.h"
+#include "defense_state.h"
+#include "flood_shape.h"
 
 namespace ns3 {
 
@@ -20,13 +22,16 @@ public:
         return tid;
     }
 
-    UdpFloodApp() : m_intensity(0.5), m_packetSize(1500) {}
+    UdpFloodApp() : m_intensity(0.5), m_packetSize(1472) {}  // 1500 MTU - 20 IP - 8 UDP: no fragmentation
 
     void SetRemote(uint32_t nodeId, const Address &remoteAddress)
     {
         m_remoteNodeId = nodeId;
         m_remote = remoteAddress;
     }
+
+    // Timing pattern (constant / pulsing / ramp), see flood_shape.h
+    void SetShape(const FloodShape& shape) { m_shape = shape; }
 
     void SetIntensity(double fraction, DataRate linkRate)
     {
@@ -43,6 +48,7 @@ public:
 private:
     void StartApplication() override
     {
+        m_shape.startSec = Simulator::Now().GetSeconds();
         m_socket = Socket::CreateSocket(GetNode(), UdpSocketFactory::GetTypeId());
         m_socket->Connect(m_remote);
         SendPacket();
@@ -60,8 +66,10 @@ private:
         AttackTag tag;
         tag.SetAttack(true, AttackType::UDP_FLOOD);
         pkt->AddByteTag(tag);
-        m_socket->Send(pkt);
-        m_sendEvent = Simulator::Schedule(m_interval, &UdpFloodApp::SendPacket, this);
+        if (m_socket->Send(pkt) >= 0)
+            g_window.attackSentPkts++;
+        m_sendEvent = Simulator::Schedule(
+            FloodNextGap(m_rv, m_interval.GetSeconds(), m_shape), &UdpFloodApp::SendPacket, this);
     }
 
     Ptr<Socket> m_socket;
@@ -72,6 +80,8 @@ private:
     uint32_t m_packetSize;
     Time m_interval;
     EventId m_sendEvent;
+    FloodShape m_shape;
+    Ptr<ExponentialRandomVariable> m_rv = CreateObject<ExponentialRandomVariable>();
 };
 
 } // namespace ns3

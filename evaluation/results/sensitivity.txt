@@ -1,0 +1,66 @@
+Sensitivity analysis: 10 attack episodes per setting and policy (SHIELD_RUN=7, paired).
+
+--- link capacity ---
+level      policy        reward    detect       FPR      surv  atkReach
+x0.5       none           152.2     0.008     0.000     0.982     0.904
+x0.5       threshold      184.8     0.700     0.000     1.000     0.362
+x0.5       qmix           190.6     0.998     0.000     1.000     0.089
+
+x1         none           152.4     0.008     0.000     0.981     0.903
+x1         threshold      185.1     0.700     0.000     1.000     0.370
+x1         qmix           190.9     0.998     0.000     1.000     0.070
+
+x2         none           152.6     0.008     0.000     0.981     0.903
+x2         threshold      185.4     0.700     0.000     1.000     0.362
+x2         qmix           189.0     0.907     0.000     0.995     0.098
+
+--- attack intensity ---
+level      policy        reward    detect       FPR      surv  atkReach
+10%        none           188.6     0.008     0.000     1.000     0.994
+10%        threshold      190.6     0.500     0.000     1.000     0.550
+10%        qmix           192.5     0.998     0.000     1.000     0.114
+
+25%        none           162.2     0.008     0.000     0.996     0.954
+25%        threshold      187.3     0.886     0.000     1.000     0.203
+25%        qmix           191.7     0.998     0.000     1.000     0.084
+
+50%        none           120.9     0.008     0.000     0.992     0.919
+50%        threshold      190.6     0.994     0.000     1.000     0.103
+50%        qmix           188.9     0.999     0.000     1.000     0.060
+
+75%        none            84.0     0.008     0.000     0.980     0.879
+75%        threshold      185.5     0.996     0.000     1.000     0.091
+75%        qmix           187.9     0.999     0.000     1.000     0.038
+
+100%       none            47.8     0.008     0.000     0.967     0.854
+100%       threshold      181.3     0.999     0.000     1.000     0.078
+100%       qmix           185.8     0.999     0.000     1.000     0.033
+
+--- attack type ---
+level      policy        reward    detect       FPR      surv  atkReach
+UDP        none           158.3     0.008     0.000     0.975     0.855
+UDP        threshold      188.7     0.899     0.000     1.000     0.176
+UDP        qmix           190.0     0.998     0.000     1.000     0.081
+
+TCP SYN    none           150.9     0.008     0.000     1.000     0.994
+TCP SYN    threshold      187.7     0.700     0.000     1.000     0.371
+TCP SYN    qmix           190.6     0.998     0.000     1.000     0.061
+
+ICMP       none           137.7     0.008     0.000     0.973     0.857
+ICMP       threshold      185.9     0.897     0.000     1.000     0.178
+ICMP       qmix           189.4     0.999     0.000     1.000     0.059
+
+--- background load ---
+level      policy        reward    detect       FPR      surv  atkReach
+x0.5       none           152.0     0.008     0.000     0.982     0.905
+x0.5       threshold      188.9     0.994     0.000     1.000     0.073
+x0.5       qmix           190.2     0.998     0.000     1.000     0.066
+
+x1         none           152.4     0.008     0.000     0.981     0.903
+x1         threshold      185.1     0.700     0.000     1.000     0.370
+x1         qmix           190.9     0.998     0.000     1.000     0.070
+
+x2         none           153.0     0.008     0.000     0.980     0.900
+x2         threshold      181.6     0.465     0.000     1.000     0.582
+x2         qmix           191.2     0.998     0.000     1.000     0.076
+

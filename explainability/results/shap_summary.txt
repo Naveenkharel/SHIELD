@@ -1,0 +1,24 @@
+SHAP summary: 3384 explained decisions over 20 episodes
+(exact Shapley values, 50 background samples; max additivity error 5.01e-07)
+
+Mean |SHAP| per feature, by chosen action (larger = more influence):
+feature                               Allow  RateLimit   Throttle       Drop    Reroute
+Queue occupancy                      0.0000     0.0078     0.0005        nan     0.0012
+Queue growth rate                    0.0000     0.0001     0.0004        nan     0.0006
+Packet arrival rate                  0.0116     0.0339     0.0172        nan     0.0128
+Suspicious load toward target        0.0007     0.1083     0.0921        nan     0.0440
+Flow concentration (HHI)             0.0369     0.0266     0.0215        nan     0.0224
+Anomaly z-score                      0.0061     0.1427     0.3533        nan     0.0170
+Queue on link to target              0.0000     0.0014     0.0005        nan     0.0182
+Utilisation of link to target        0.0030     0.0280     0.0162        nan     0.0143
+Detour capacity ratio                0.0228     0.0399     0.0323        nan     0.0238
+Max neighbour queue                  0.0010     0.0115     0.0002        nan     0.0111
+Own reroute active                   0.0001     0.0001     0.0001        nan     0.0675
+Hops to target                       0.0300     0.0448     0.0484        nan     0.0140
+(decisions explained)                   533        770       1732          0        349
+
+Top 3 features per action (share of total |SHAP|):
+  Allow     : Flow concentration (HHI) 33%, Hops to target 27%, Detour capacity ratio 20%
+  RateLimit : Anomaly z-score 32%, Suspicious load toward target 24%, Hops to target 10%
+  Throttle  : Anomaly z-score 61%, Suspicious load toward target 16%, Hops to target 8%
+  Reroute   : Own reroute active 27%, Suspicious load toward target 18%, Detour capacity ratio 10%

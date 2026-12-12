@@ -46,6 +46,8 @@ class QMIXTrainer:
         device: str = "cpu",
         grad_clip_norm: float = 10.0,
         noop_bias: float = 0.6,
+        allowed_actions=None,
+        reroute_hint: float = 0.5,
     ):
         """
         Args:
@@ -76,6 +78,20 @@ class QMIXTrainer:
         self.device = torch.device(device)
         self.grad_clip_norm = grad_clip_norm
         self.noop_bias = noop_bias
+        self.reroute_hint = reroute_hint
+
+        # ACTION MASK. Which of the n_actions discrete actions the agents may
+        # use. Default: every action. Pass [0, 1, 2, 3] to keep Reroute (4)
+        # out of training/eval. Masked actions are never explored AND never
+        # win an argmax (online selection or Double-Q target selection).
+        if allowed_actions is None:
+            allowed_actions = list(range(n_actions))
+        self.allowed_actions = sorted(set(int(a) for a in allowed_actions))
+        assert 0 in self.allowed_actions, "Allow (0) must always be available"
+        assert all(0 <= a < n_actions for a in self.allowed_actions)
+        mask = torch.full((n_actions,), float("-inf"))
+        mask[self.allowed_actions] = 0.0
+        self.action_mask = mask.to(self.device)   # added to Q-values before argmax
 
         # --- Online networks (actively trained) ---
         self.q_network = QNetwork(obs_dim, n_actions).to(self.device)
@@ -119,16 +135,28 @@ class QMIXTrainer:
             action: int, index in [0, n_actions).
         """
         if random.random() < epsilon:
+            # Congestion-guided exploration (changes only which experience
+            # is collected; the learned greedy policy is still pure QMIX).
+            # Rerouting pays off only at the one router whose own link to
+            # the target is saturated and that has a usable detour -- a
+            # state too rare for uniform exploration to sample enough.
+            #   obs[6] next-hop queue (log-scaled), obs[7] next-hop
+            #   utilisation, obs[8] detour capacity ratio.
+            if (4 in self.allowed_actions and self.reroute_hint > 0
+                    and len(obs) > 8 and obs[6] > 0.7 and obs[7] > 0.9 and obs[8] > 0.5
+                    and random.random() < self.reroute_hint):
+                return 4
             # Biased exploration: 4 of the 5 actions hurt legit traffic, so a
             # uniform random action makes ~11 of 14 routers misbehave at
             # epsilon=0.5.  Explore "Allow" most of the time instead.
             if random.random() < self.noop_bias:
                 return 0
-            return random.randrange(1, self.n_actions)
+            others = [a for a in self.allowed_actions if a != 0]
+            return random.choice(others) if others else 0
 
         with torch.no_grad():
             obs_tensor = torch.tensor(obs, dtype=torch.float32, device=self.device)
-            q_values = self.q_network(obs_tensor)  # shape (n_actions,)
+            q_values = self.q_network(obs_tensor) + self.action_mask  # (n_actions,)
             action = torch.argmax(q_values).item()
         return action
 
@@ -205,6 +233,7 @@ class QMIXTrainer:
             # Selection: online network picks the greedy action per agent.
             online_next_q = self.q_network(next_obs_flat)
             online_next_q = online_next_q.view(batch_len, self.n_agents, self.n_actions)
+            online_next_q = online_next_q + self.action_mask   # masked actions can't be selected
             best_next_actions = online_next_q.argmax(dim=2, keepdim=True)  # (batch, n_agents, 1)
 
             # Evaluation: target network scores THAT action (not its own argmax).

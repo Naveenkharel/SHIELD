@@ -1,0 +1,31 @@
+Communication overhead of neighbour messages (proposal 4.13.6, eq. 4.9)
+  message: 8 B payload (queue level + arrival rate) + 30 B UDP/IPv4/PPP headers = 304 bits, every 100 ms to each neighbour
+  per link direction: 3040 bit/s
+  router degree: max 4 neighbours (proposal assumes k <= 3)
+
+    link   capacity   overhead
+  0-1        500 Mb    0.0006%
+  0-2       1000 Mb    0.0003%
+  0-3        500 Mb    0.0006%
+  1-2        155 Mb    0.0020%
+  1-7        100 Mb    0.0030%
+  2-5        155 Mb    0.0020%
+  3-4       1000 Mb    0.0003%
+  3-10       100 Mb    0.0030%
+  4-5        500 Mb    0.0006%
+  4-6        500 Mb    0.0006%
+  5-8        500 Mb    0.0006%
+  5-12       155 Mb    0.0020%
+  6-7       1000 Mb    0.0003%
+  7-9       1000 Mb    0.0003%
+  8-9        500 Mb    0.0006%
+  9-11      1000 Mb    0.0003%
+  9-13      1000 Mb    0.0003%
+ 10-11       500 Mb    0.0006%
+ 10-13       500 Mb    0.0006%
+ 11-12      1000 Mb    0.0003%
+ 12-13      1000 Mb    0.0003%
+
+worst link: 1-7 (100 Mbps) at 0.0030% of capacity
+whole network: 127.7 kbit/s of coordination = 0.00050% of total link capacity
+requirement: < 1% of link capacity -> met

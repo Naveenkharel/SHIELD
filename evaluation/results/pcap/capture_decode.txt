@@ -1,0 +1,38 @@
+Packet-capture proof of the generated floods (main-sim pcap; attacker access link, 0.2 s, 5% intensity, R0 -> R12).
+Open the .pcap files in Wireshark, or decode with: tcpdump -r <file> -nn -vv
+
+=== udp_flood-14-0.pcap
+packet counts by type (both directions):
+ 130 11.0.0.1 > 10.0.0.46: UDP
+first packets (verbose decode):
+05:30:01.000000 IP (tos 0x0, ttl 64, id 0, offset 0, flags [none], proto UDP (17), length 1500)
+    11.0.0.1.49153 > 10.0.0.46.9: [udp sum ok] UDP, length 1472
+05:30:01.002208 IP (tos 0x0, ttl 64, id 1, offset 0, flags [none], proto UDP (17), length 1500)
+    11.0.0.1.49153 > 10.0.0.46.9: [udp sum ok] UDP, length 1472
+05:30:01.003525 IP (tos 0x0, ttl 64, id 2, offset 0, flags [none], proto UDP (17), length 1500)
+    11.0.0.1.49153 > 10.0.0.46.9: [udp sum ok] UDP, length 1472
+
+=== tcp_syn_flood-14-0.pcap
+packet counts by type (both directions):
+ 125 10.0.0.46 > 11.0.0.1: Flags [R.], 
+ 125 11.0.0.1 > 10.0.0.46: Flags [S], 
+first packets (verbose decode):
+05:30:01.000000 IP (tos 0x0, ttl 64, id 0, offset 0, flags [none], proto TCP (6), length 40)
+    11.0.0.1.1024 > 10.0.0.46.80: Flags [S], cksum 0x9664 (correct), seq 0, win 65535, length 0
+05:30:01.002526 IP (tos 0x0, ttl 64, id 1, offset 0, flags [none], proto TCP (6), length 40)
+    11.0.0.1.1024 > 10.0.0.46.80: Flags [S], cksum 0x9664 (correct), seq 0, win 65535, length 0
+05:30:01.005856 IP (tos 0x0, ttl 64, id 2, offset 0, flags [none], proto TCP (6), length 40)
+    11.0.0.1.1024 > 10.0.0.46.80: Flags [S], cksum 0x9664 (correct), seq 0, win 65535, length 0
+
+=== icmp_flood-14-0.pcap
+packet counts by type (both directions):
+ 189 10.0.0.46 > 11.0.0.1: ICMP echo reply, 
+ 189 11.0.0.1 > 10.0.0.46: ICMP echo request, 
+first packets (verbose decode):
+05:30:01.000000 IP (tos 0x0, ttl 64, id 0, offset 0, flags [none], proto ICMP (1), length 1028)
+    11.0.0.1 > 10.0.0.46: ICMP echo request, id 0, seq 0, length 1008
+05:30:01.000741 IP (tos 0x0, ttl 64, id 1, offset 0, flags [none], proto ICMP (1), length 1028)
+    11.0.0.1 > 10.0.0.46: ICMP echo request, id 0, seq 0, length 1008
+05:30:01.000900 IP (tos 0x0, ttl 64, id 2, offset 0, flags [none], proto ICMP (1), length 1028)
+    11.0.0.1 > 10.0.0.46: ICMP echo request, id 0, seq 0, length 1008
+

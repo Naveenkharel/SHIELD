@@ -1,0 +1,27 @@
+Main evaluation: 3 trained QMIX models x evaluation seeds [1, 2, 3, 4, 5], 30 episodes per seed, attack types [0, 1, 2] (0 UDP, 1 TCP SYN, 2 ICMP)
+Mean over evaluation seeds; +/- = std across evaluation seeds (for 'QMIX (3 models)': std across the trained models).
+
+policy                      reward           detect              FPR             surv            legit         atkReach          MTTD ms          MARL ms
+none                 143.6+/-  6.3    0.011+/-0.002    0.002+/-0.001    0.920+/-0.026    0.938+/-0.015    0.907+/-0.021     18.6+/-  3.3      nan+/-  nan
+ratelimit             70.0+/-  6.6    0.997+/-0.006    0.123+/-0.032    0.883+/-0.043    0.907+/-0.025    0.273+/-0.034      nan+/-  nan     89.5+/- 67.1
+threshold            174.1+/-  7.5    0.779+/-0.054    0.040+/-0.031    0.930+/-0.048    0.945+/-0.024    0.280+/-0.046     19.1+/-  3.3    259.3+/-102.5
+qmix_m1              182.7+/-  4.7    0.907+/-0.040    0.011+/-0.006    0.939+/-0.023    0.953+/-0.014    0.171+/-0.045     64.3+/-104.2    200.7+/- 71.0
+qmix_m2              181.5+/-  4.1    0.891+/-0.023    0.014+/-0.006    0.961+/-0.010    0.972+/-0.007    0.184+/-0.021     30.7+/- 26.8    228.8+/- 84.8
+qmix_m3              174.0+/-  5.5    0.945+/-0.053    0.031+/-0.015    0.939+/-0.026    0.952+/-0.013    0.137+/-0.048    128.7+/-131.9    166.8+/- 71.9
+QMIX (3 models)      179.4+/-  4.7    0.914+/-0.028    0.019+/-0.011    0.946+/-0.013    0.959+/-0.011    0.164+/-0.025     74.6+/- 49.8    198.8+/- 31.1
+
+Paired comparison on episode reward (Wilcoxon signed-rank, same scenarios):
+  model 1 vs none      : mean diff  +39.06/episode, better in 125/150, p = 1.3e-22 (paired: yes)
+  model 1 vs ratelimit : mean diff +112.69/episode, better in 150/150, p = 2.3e-26 (paired: yes)
+  model 1 vs threshold : mean diff   +8.59/episode, better in 109/150, p = 2.7e-13 (paired: yes)
+  model 2 vs none      : mean diff  +37.88/episode, better in 124/150, p = 6.4e-19 (paired: yes)
+  model 2 vs ratelimit : mean diff +111.52/episode, better in 148/150, p = 2.5e-26 (paired: yes)
+  model 2 vs threshold : mean diff   +7.41/episode, better in 102/150, p = 5.7e-11 (paired: yes)
+  model 3 vs none      : mean diff  +30.41/episode, better in 102/150, p = 4.7e-11 (paired: yes)
+  model 3 vs ratelimit : mean diff +104.04/episode, better in 150/150, p = 2.3e-26 (paired: yes)
+  model 3 vs threshold : mean diff   -0.06/episode, better in 47/150, p = 1.4e-03 (paired: yes)
+
+Proposal expected outcomes (QMIX, mean of the 3 models; range = worst..best model):
+  detection rate > 88%   : 91.4% (89.1%..94.5%)  -> met
+  legit survival > 78%   : 94.6% (93.9%..96.1%)  -> met
+  sub-second detection   : fast tier 75 ms, MARL 199 ms

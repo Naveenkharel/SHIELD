@@ -1,0 +1,30 @@
+Adaptive-attacker test: 20 attack episodes per pattern and policy (SHIELD_RUN=11, paired; UDP, TCP SYN and ICMP mixed).
+Models were trained on constant-rate floods only.
+
+--- constant ---
+policy              reward    detect       FPR      surv  atkReach   MTTD ms
+none                 132.7     0.017     0.000     0.983     0.951      20.7
+threshold            187.6     0.802     0.000     1.000     0.278      20.7
+qmix_m1              186.9     0.934     0.000     0.984     0.154      21.2
+qmix_m2              185.4     0.890     0.000     0.992     0.186      21.7
+qmix_m3              179.5     0.938     0.000     0.984     0.129      21.2
+QMIX mean            183.9     0.920     0.000     0.987     0.156      21.3
+
+--- pulsing ---
+policy              reward    detect       FPR      surv  atkReach   MTTD ms
+none                 174.4     0.144     0.000     0.994     0.870      20.7
+threshold            187.5     0.716     0.000     0.999     0.374      20.7
+qmix_m1              191.2     0.901     0.000     0.994     0.200      21.2
+qmix_m2              190.3     0.862     0.000     0.997     0.233      21.7
+qmix_m3              183.3     0.905     0.000     0.994     0.179      21.2
+QMIX mean            188.3     0.889     0.000     0.995     0.204      21.3
+
+--- ramp ---
+policy              reward    detect       FPR      surv  atkReach   MTTD ms
+none                 166.4     0.009     0.000     0.989     0.964     335.2
+threshold            183.2     0.532     0.000     0.996     0.513     335.2
+qmix_m1              190.2     0.834     0.000     0.990     0.255     335.2
+qmix_m2              188.1     0.831     0.000     0.996     0.280     335.2
+qmix_m3              183.0     0.916     0.000     0.990     0.178     431.7
+QMIX mean            187.1     0.860     0.000     0.992     0.238     367.3
+
