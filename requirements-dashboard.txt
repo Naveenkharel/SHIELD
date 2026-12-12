@@ -1,0 +1,4 @@
+# Python packages needed to run the live dashboard (dashboard/app.py)
+flask>=3.0
+numpy>=1.26
+torch>=2.2

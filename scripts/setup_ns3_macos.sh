@@ -8,11 +8,11 @@
 # Everything else (download, build, verify) is identical across platforms.
 set -euo pipefail
 
-NS3_VERSION="3.45"
+NS3_VERSION="3.48"
 NS3_TARBALL="ns-allinone-${NS3_VERSION}.tar.bz2"
 NS3_URL="https://www.nsnam.org/release/${NS3_TARBALL}"
 
-NS3_ROOT="${NS3_ROOT:-$HOME/ns-3-45}"                  # final location of the built ns-3 source dir
+NS3_ROOT="${NS3_ROOT:-$HOME/ns-3.48}"                  # final location of the built ns-3 source dir
 STAGE_DIR="${STAGE_DIR:-$HOME/.cache/ns3-build-stage}" # scratch area for download/extract, never the repo
 
 OS_NAME="$(uname -s)"
@@ -126,7 +126,7 @@ cd "${NS3_ROOT}"
 
 # ---------- 4. Configure and build ----------
 echo "Step 4: Configuring ns-3 (optimized build)..."
-./ns3 configure --build-profile=optimized --enable-examples --enable-tests
+./ns3 configure --build-profile=optimized 
 
 echo "Building ns-3 (this may take several minutes)..."
 ./ns3 build

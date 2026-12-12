@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # setup_ns3.sh – Minimal automated ns-3 build for Ubuntu 24.04 (core networking)
-# Target: ns-3.45 (latest stable as of writing). Change NS3_VERSION if a newer release exists.
+# Target: ns-3.48 (the version SHIELD was developed and tested on). Change NS3_VERSION if a newer release exists.
 # This script installs build dependencies, downloads the source tarball, builds
 # an optimised ns-3, and runs the "hello-simulator" example to verify the build.
 #
 # NS3_ROOT controls where the FINAL built ns-3 source tree ends up (this is the
 # directory link_sim.sh expects, and the directory you `cd` into to run ./ns3).
-# It defaults to ~/ns-3-45 but can be overridden:
+# It defaults to ~/ns-3.48 but can be overridden:
 #   NS3_ROOT=/some/other/path ./scripts/setup_ns3.sh
 #
 # Download + extraction happen in a separate staging directory, NEVER in
@@ -17,11 +17,11 @@
 set -euo pipefail
 
 # ---------- Configuration ----------
-NS3_VERSION="3.45"                     # Update when a new stable ns-3 is released
+NS3_VERSION="3.48"                     # Update when a new stable ns-3 is released
 NS3_TARBALL="ns-allinone-${NS3_VERSION}.tar.bz2"
 NS3_URL="https://www.nsnam.org/release/${NS3_TARBALL}"
 
-NS3_ROOT="${NS3_ROOT:-$HOME/ns-3-45}"                 # final location of the built ns-3.45 source dir
+NS3_ROOT="${NS3_ROOT:-$HOME/ns-3.48}"                 # final location of the built ns-3.48 source dir
 STAGE_DIR="${STAGE_DIR:-$HOME/.cache/ns3-build-stage}" # scratch area for download/extract, never the repo
 
 # Avoid building as root – ns-3 refuses to do so.
@@ -101,7 +101,7 @@ cd "${NS3_ROOT}"
 #   debug      → -O0 -g, includes sanity checks and is much slower (often 5-10x).
 #                Only useful when you need to step through the ns-3 code itself.
 echo "Step 4: Configuring ns-3 (optimized build)..."
-./ns3 configure --build-profile=optimized --enable-examples --enable-tests
+./ns3 configure --build-profile=optimized 
 
 echo "Building ns-3 (this may take several minutes)..."
 ./ns3 build

@@ -14,7 +14,11 @@ results/
 .DS_Store
 # local venv / run outputs
 naveenvirtual/
-agents/ckpt_*/
+agents/ckpt_*/*
+# keep the final trained models (small) so a fresh clone can run the dashboard
+!agents/ckpt_*/checkpoint_final.pt
+!agents/ckpt_*/training_log.csv
+!explainability/background.npy
 evaluation/results/*.server.log
 agents/checkpoints*/
 # keep evaluation and SHAP results (CSV/TXT) under version control

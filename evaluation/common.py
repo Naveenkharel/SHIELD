@@ -14,8 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "agents"))
 
-DEFAULT_BIN = os.path.expanduser(
-    "~/Documents/ns-3-dev/build/scratch/ns3-dev-tcp_bridge_server-optimized")
+DEFAULT_BIN = os.environ.get("BIN", os.path.expanduser(
+    "~/Documents/ns-3-dev/build/scratch/ns3-dev-tcp_bridge_server-optimized"))
 DEFAULT_CKPT = os.path.join(HERE, "..", "agents", "ckpt_v3", "checkpoint_final.pt")
 # The three independently trained models (training seeds 1, 2, 3).  Model 1
 # (ckpt_v3) is the one the dashboard, SHAP and the single-model studies use.

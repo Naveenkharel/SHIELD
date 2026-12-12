@@ -1,5 +1,7 @@
 # SHIELD
 
+> **Run only the dashboard on another computer:** see [docs/RUN_DASHBOARD_ON_ANOTHER_COMPUTER.md](docs/RUN_DASHBOARD_ON_ANOTHER_COMPUTER.md).
+
 SHIELD is an ns-3-based network security simulation for training and evaluating
 defense policies against network attacks. It includes a simulation controller,
 attack traffic models, telemetry and reward calculation, and a TCP bridge for
@@ -10,10 +12,10 @@ external agents.
 - Ubuntu or another Linux distribution with Bash
 - Python 3
 - A C++ toolchain and the dependencies required by ns-3
-- ns-3.45
+- ns-3.48
 
-The setup script installs the Ubuntu build dependencies and builds ns-3.45 in
-`$HOME/ns-3-45` by default. It requires `sudo` for installing packages and an
+The setup script installs the Ubuntu build dependencies and builds ns-3.48 in
+`$HOME/ns-3.48` by default. It requires `sudo` for installing packages and an
 internet connection for downloading ns-3.
 
 ## Setup
@@ -28,8 +30,8 @@ From the repository root:
 To install ns-3 somewhere else, set `NS3_ROOT` consistently for both commands:
 
 ```bash
-NS3_ROOT=/path/to/ns-3-45 ./scripts/setup_ns3.sh
-NS3_ROOT=/path/to/ns-3-45 ./scripts/link_sim.sh
+NS3_ROOT=/path/to/ns-3.48 ./scripts/setup_ns3.sh
+NS3_ROOT=/path/to/ns-3.48 ./scripts/link_sim.sh
 ```
 
 The link script makes the project simulation sources available under ns-3's
@@ -40,7 +42,7 @@ The link script makes the project simulation sources available under ns-3's
 Build the linked sources from the ns-3 directory:
 
 ```bash
-cd "$HOME/ns-3-45"
+cd "$HOME/ns-3.48"
 ./ns3 build
 cd /path/to/SHIELD
 ```
@@ -48,7 +50,7 @@ cd /path/to/SHIELD
 Start one environment on the default port, 9999:
 
 ```bash
-BIN="$HOME/ns-3-45/build/scratch/ns3.45-tcp_bridge_server-optimized" \
+BIN="$HOME/ns-3.48/build/scratch/ns3.48-tcp_bridge_server-optimized" \
   ./scripts/launch_parallel_envs.sh 1
 ```
 
