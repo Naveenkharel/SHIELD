@@ -25,3 +25,4 @@ agents/checkpoints*/
 !evaluation/results/
 !explainability/results/
 evaluation/results/logs/
+.claude/
